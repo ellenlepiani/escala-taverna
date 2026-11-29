@@ -7,6 +7,18 @@ export type Funcionario = {
   telefone: string | null;
   cpf: string | null;
   ativo: boolean;
+  // Colunas novas (supabase/dados-taverna.sql). Podem faltar se o SQL ainda não rodou.
+  setor?: string | null; // "Salão", "Bar" ou "Cozinha"
+  sexo?: string | null; // "Homem" ou "Mulher"
+  situacao?: string | null; // "ativo", "ferias" ou "licenca"
+  situacao_ate?: string | null; // data de retorno "2027-02-01"
+  posicao_preferida?: string | null;
+};
+
+export type Folga = {
+  id: string;
+  funcionario_id: string;
+  data: string; // "2026-12-08"
 };
 
 export type Turno = {

@@ -1,0 +1,202 @@
+// Regras da casa da Taverna Medieval.
+// Este arquivo vale mais que qualquer padrão do sistema: para mudar uma regra
+// de folga ou uma posição, mude aqui. Os nomes precisam ser iguais aos da tela Equipe.
+//
+// Dias da semana: 0 = domingo, 1 = segunda, 2 = terça, 3 = quarta,
+// 4 = quinta, 5 = sexta, 6 = sábado.
+
+export type Setor = "Salão" | "Bar" | "Cozinha";
+export const SETORES: Setor[] = ["Salão", "Bar", "Cozinha"];
+/** "no Salão", "no Bar", "na Cozinha" */
+export const noSetor = (s: string) => (s === "Cozinha" ? "na Cozinha" : `no ${s}`);
+
+export const CARGOS_POR_SETOR: Record<Setor, string[]> = {
+  Salão: ["Recepcionista", "Atendente", "Atendente líder", "Maitre", "Caixa", "Gerente"],
+  Bar: ["Chefe de bar", "Líder de bar", "Barman"],
+  Cozinha: ["Chefe de cozinha", "Subchefe", "Cozinheiro líder", "Cozinheiro", "Cozinheira", "Auxiliar de cozinha"],
+};
+
+const TER_A_DOM = [2, 3, 4, 5, 6, 0];
+const SEX_A_DOM = [5, 6, 0];
+const SAB_E_DOM = [6, 0];
+const TER_A_QUI = [2, 3, 4];
+
+type GrupoDeFolga = {
+  // Pessoas pelo nome ou todas as pessoas de um cargo.
+  nomes?: string[];
+  cargo?: string;
+  motivo: string;
+};
+
+export const regrasDeFolga = {
+  // Segunda: casa fechada, folga fixa de todos. Fora ela, 1 folga por semana (escala 5x2).
+  diaFechado: 1,
+
+  // Custo de folgar em cada dia: quanto menor, mais indicado (menos movimento).
+  // Terça e quarta primeiro, depois quinta; se precisar, sexta, domingo e, por último, sábado.
+  custoDoDia: { 2: 0, 3: 0, 4: 1, 5: 3, 0: 4, 6: 5 } as Record<number, number>,
+
+  domingosMulher: 2, // intercalados no mês
+  domingosHomemMinimo: 1,
+
+  // Ninguém destes grupos pode folgar no mesmo dia que outro do mesmo grupo.
+  naoFolgamNoMesmoDia: [
+    {
+      nomes: ["Douglas Bar", "Marcelo Bar", "Jhonatan"],
+      motivo: "Os mais experientes do bar (inclui Douglas e Marcelo no domingo)",
+    },
+    { cargo: "Recepcionista", motivo: "As recepcionistas não folgam juntas" },
+    {
+      nomes: ["Geovane", "Fabiola Alves", "André Cristovam"],
+      motivo: "Gerente, caixa e maitre não folgam juntos",
+    },
+    {
+      // Quando o chefe de cozinha for contratado, coloque o nome dele nesta lista.
+      nomes: ["André Cristovam", "Douglas Bar", "Geovane"],
+      motivo: "Maitre, chefe de cozinha, chefe de bar e gerente não folgam juntos",
+    },
+    { nomes: ["Juliana", "Ana Claudia"], motivo: "A Juliana nunca folga junto com a Dona Claudia" },
+  ] as GrupoDeFolga[],
+
+  // Ninguém destes grupos folga no mesmo fim de semana (sexta a domingo da mesma semana).
+  naoFolgamNoMesmoFimDeSemana: [
+    {
+      nomes: ["Matheus", "Allan", "Victor", "Alex"],
+      motivo: "Os chapas da cozinha não folgam no mesmo fim de semana",
+    },
+  ] as GrupoDeFolga[],
+  diasDoFimDeSemana: [5, 6, 0],
+
+  // Dias em que a pessoa nunca folga.
+  diasProibidos: [
+    { nome: "Marcelo Bar", dias: [2, 3], motivo: "Marcelo Bar faz a produção na terça e na quarta" },
+  ],
+
+  // Dias que a pessoa deve evitar, se der (o domingo do mês continua garantido).
+  diasEvitar: [
+    {
+      nomes: ["Douglas Bar", "Marcelo Bar", "Jhonatan"],
+      dias: [5, 6],
+      motivo: "Os mais experientes do bar evitam folgar na sexta e no sábado",
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Posições de cada setor, na ordem de preenchimento: as primeiras recebem
+// funcionários antes; as que sobram ficam com Extra.
+// ---------------------------------------------------------------------------
+export type Posicao = {
+  setor: Setor;
+  nome: string;
+  dias: number[];
+  // Salão e Bar: cargos que podem ocupar, em ordem de preferência.
+  cargos?: string[];
+  // Cozinha: função da posição (casa com as habilidades de cada pessoa).
+  funcao?: string;
+  cozinha?: "Térreo" | "Superior";
+  // Se faltar gente para preencher, quem mais pode cobrir (cargos, ou "*" para qualquer um).
+  reserva?: string[];
+  // Dias em que a posição pode ficar fechada em vez de chamar Extra.
+  podeFecharEm?: number[];
+};
+
+const ATENDIMENTO = ["Atendente", "Atendente líder"];
+const BARMAN = ["Barman", "Chefe de bar", "Líder de bar"];
+
+export const posicoes: Posicao[] = [
+  // ----- Salão -----
+  { setor: "Salão", nome: "Caixa", dias: TER_A_DOM, cargos: ["Caixa", "Maitre"] },
+  { setor: "Salão", nome: "Maitre", dias: TER_A_DOM, cargos: ["Maitre", "Gerente"] },
+  { setor: "Salão", nome: "Recepção - A", dias: TER_A_DOM, cargos: ["Recepcionista"] },
+  { setor: "Salão", nome: "Recepção - B", dias: TER_A_DOM, cargos: ["Recepcionista"] },
+  { setor: "Salão", nome: "Recepção - C", dias: SEX_A_DOM, cargos: ["Recepcionista"] },
+  { setor: "Salão", nome: "Praça 20", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Praça 30 e 40 - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Praça 50 - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Boqueta Térreo - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Boqueta Térreo - B", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Masmorra - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Masmorra - B", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Masmorra - C", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Mercado - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Bruxa", dias: TER_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Praça 30 e 40 - B", dias: SEX_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Praça 50 - B", dias: SEX_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Mercado - B", dias: SEX_A_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Praça 10", dias: SAB_E_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Boqueta Bebida", dias: SAB_E_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Masmorra - D", dias: SAB_E_DOM, cargos: ATENDIMENTO },
+  { setor: "Salão", nome: "Reposição", dias: SAB_E_DOM, cargos: ATENDIMENTO },
+
+  // ----- Bar -----
+  { setor: "Bar", nome: "Produção", dias: [2, 3], cargos: ["Líder de bar"] },
+  { setor: "Bar", nome: "Bar Térreo - A", dias: TER_A_DOM, cargos: BARMAN },
+  { setor: "Bar", nome: "Bar Térreo - B", dias: TER_A_DOM, cargos: BARMAN },
+  { setor: "Bar", nome: "Bar Masmorra - A", dias: TER_A_DOM, cargos: BARMAN },
+  { setor: "Bar", nome: "Bar Masmorra - B", dias: TER_A_DOM, cargos: BARMAN },
+  { setor: "Bar", nome: "Bar Superior", dias: TER_A_DOM, cargos: BARMAN, podeFecharEm: [2, 3] },
+
+  // ----- Cozinha (terça a quinta: só o térreo; sexta a domingo: térreo e superior) -----
+  { setor: "Cozinha", nome: "Térreo · Chapa", dias: TER_A_DOM, funcao: "Chapa", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Térreo · Montagem 1", dias: TER_A_DOM, funcao: "Montagem", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Térreo · Montagem 2", dias: TER_A_DOM, funcao: "Montagem", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Térreo · Fritadeira 1", dias: TER_A_DOM, funcao: "Fritadeira", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Térreo · Sobremesa", dias: TER_A_DOM, funcao: "Sobremesa", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Superior · Chapa", dias: SEX_A_DOM, funcao: "Chapa", cozinha: "Superior" },
+  { setor: "Cozinha", nome: "Superior · Montagem", dias: SEX_A_DOM, funcao: "Montagem", cozinha: "Superior" },
+  { setor: "Cozinha", nome: "Superior · Fritadeira", dias: SEX_A_DOM, funcao: "Fritadeira", cozinha: "Superior" },
+  { setor: "Cozinha", nome: "Térreo · Fritadeira 2", dias: SEX_A_DOM, funcao: "Fritadeira", cozinha: "Térreo" },
+  { setor: "Cozinha", nome: "Térreo · Apoio", dias: TER_A_DOM, funcao: "Apoio", cozinha: "Térreo", reserva: ["*"] },
+  { setor: "Cozinha", nome: "Térreo · Pia", dias: TER_A_DOM, funcao: "Pia", cozinha: "Térreo", reserva: ["Auxiliar de cozinha"] },
+  { setor: "Cozinha", nome: "Superior · Pia", dias: SEX_A_DOM, funcao: "Pia", cozinha: "Superior", reserva: ["Auxiliar de cozinha"] },
+];
+
+// ---------------------------------------------------------------------------
+// Cozinha: produção (manhã) e habilidades de cada pessoa na operação.
+// ---------------------------------------------------------------------------
+export const cozinha = {
+  // Quem faz produção de manhã, de terça a sexta.
+  producao: ["Douglas Martins", "Juliana", "Bruno", "Beatriz", "Roselia", "Camila"],
+  diasDeProducao: [2, 3, 4, 5],
+  // Na sexta, estes saem da produção e trabalham na operação da noite.
+  noiteNaSexta: ["Juliana", "Bruno"],
+  // Dias com as duas cozinhas abertas (vale a posição de fim de semana de cada um).
+  diasDuasCozinhas: SEX_A_DOM,
+  diasUmaCozinha: TER_A_QUI,
+  // Posições que cada um pode ocupar, na ordem de preferência.
+  habilidades: {
+    "Douglas Martins": { semana: [], fimDeSemana: ["Chapa"] },
+    Juliana: { semana: [], fimDeSemana: ["Montagem"] },
+    Camila: { semana: [], fimDeSemana: ["Apoio"] },
+    Bruno: { semana: [], fimDeSemana: ["Fritadeira"] },
+    Beatriz: { semana: [], fimDeSemana: ["Fritadeira", "Sobremesa"] },
+    Roselia: { semana: [], fimDeSemana: ["Apoio"] },
+    "Ana Claudia": { semana: ["Montagem"], fimDeSemana: ["Montagem"] },
+    Matheus: { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
+    Allan: { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
+    Victor: { semana: ["Montagem"], fimDeSemana: ["Chapa", "Montagem"] },
+    Felipe: { semana: ["Sobremesa", "Fritadeira"], fimDeSemana: ["Sobremesa", "Fritadeira"] },
+    Alex: { semana: ["Fritadeira", "Sobremesa"], fimDeSemana: ["Chapa", "Fritadeira", "Sobremesa"] },
+  } as Record<string, { semana: string[]; fimDeSemana: string[] }>,
+  // Só entra numa posição para cobrir a folga de alguém (fica por último na fila).
+  somenteCobertura: ["Douglas Martins"],
+};
+
+// Quem sobra sem posição aparece com este papel.
+export const papelSemPosicao: Record<string, string> = {
+  Gerente: "Gerente (supervisão)",
+  "Chefe de bar": "Apoio geral e produção",
+  "Líder de bar": "Apoio geral e produção",
+  "Cozinheiro líder": "Apoio geral (pode cobrir chapa)",
+};
+
+// ---------------------------------------------------------------------------
+// Extras: quando vale contratar em vez de chamar freelancer.
+// Conta, em média por semana, quantos dias a posição precisou de Extra.
+// ---------------------------------------------------------------------------
+export const extras = {
+  contratarAPartirDe: 4, // 4 ou mais dias por semana: vale contratar alguém fixo
+  recorrenteAPartirDe: 2, // 2 ou 3 dias por semana (ex.: todo fim de semana): freelancer fixo
+  // Abaixo disso: Extra esporádico.
+};

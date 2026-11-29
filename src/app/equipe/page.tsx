@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase, variaveisConfiguradas } from "@/lib/supabase";
+import { CARGOS_POR_SETOR, posicoes, SETORES } from "@/config/restaurante";
 import { FUNCOES_PADRAO, type Funcionario } from "@/lib/tipos";
 
 type Formulario = {
@@ -9,16 +10,33 @@ type Formulario = {
   nome: string;
   funcao: string;
   telefone: string;
+  setor: string;
+  sexo: string;
+  posicao_preferida: string;
+  situacao: string;
+  situacao_ate: string;
 };
 
-const FORMULARIO_VAZIO: Formulario = { id: null, nome: "", funcao: "", telefone: "" };
+const FORMULARIO_VAZIO: Formulario = {
+  id: null,
+  nome: "",
+  funcao: "",
+  telefone: "",
+  setor: "",
+  sexo: "",
+  posicao_preferida: "",
+  situacao: "ativo",
+  situacao_ate: "",
+};
+
+const ROTULO_SITUACAO: Record<string, string> = { ativo: "Ativo", ferias: "Férias", licenca: "Licença" };
 
 const SEM_VARIAVEIS = "As variáveis do Supabase não foram configuradas. Veja a tela Início.";
 
 function buscarFuncionarios() {
   return supabase()
     .from("funcionarios")
-    .select("id, nome, funcao, telefone, cpf, ativo")
+    .select("*")
     .order("nome");
 }
 
@@ -55,10 +73,18 @@ export default function Equipe() {
     };
   }, []);
 
-  // Funções sugeridas: as padrão mais as que já existem no banco.
+  // Cargos sugeridos: os do setor escolhido, mais os que já existem no banco.
+  const cargosDoSetor = formulario?.setor
+    ? CARGOS_POR_SETOR[formulario.setor as keyof typeof CARGOS_POR_SETOR] ?? []
+    : FUNCOES_PADRAO;
   const funcoes = Array.from(
-    new Set([...FUNCOES_PADRAO, ...funcionarios.map((f) => f.funcao)]),
+    new Set([
+      ...cargosDoSetor,
+      ...funcionarios.filter((f) => !formulario?.setor || f.setor === formulario.setor).map((f) => f.funcao),
+      ...(formulario?.funcao ? [formulario.funcao] : []),
+    ]),
   );
+  const posicoesDoSetor = posicoes.filter((p) => p.setor === formulario?.setor && p.setor !== "Cozinha");
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
@@ -70,7 +96,16 @@ export default function Equipe() {
       return;
     }
     setSalvando(true);
-    const dados = { nome, funcao, telefone: formulario.telefone.trim() || null };
+    const dados = {
+      nome,
+      funcao,
+      telefone: formulario.telefone.trim() || null,
+      setor: formulario.setor || null,
+      sexo: formulario.sexo || null,
+      posicao_preferida: formulario.posicao_preferida || null,
+      situacao: formulario.situacao,
+      situacao_ate: formulario.situacao === "ativo" ? null : formulario.situacao_ate || null,
+    };
     const db = supabase().from("funcionarios");
     const { error } = formulario.id
       ? await db.update(dados).eq("id", formulario.id)
@@ -124,14 +159,43 @@ export default function Equipe() {
               autoFocus
             />
           </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1 block font-medium">Setor</span>
+              <select
+                className="campo"
+                value={formulario.setor}
+                onChange={(e) => setFormulario({ ...formulario, setor: e.target.value, posicao_preferida: "" })}
+              >
+                <option value="">Escolha</option>
+                {SETORES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium">Sexo</span>
+              <select
+                className="campo"
+                value={formulario.sexo}
+                onChange={(e) => setFormulario({ ...formulario, sexo: e.target.value })}
+              >
+                <option value="">Escolha</option>
+                <option value="Mulher">Mulher</option>
+                <option value="Homem">Homem</option>
+              </select>
+            </label>
+          </div>
           <label className="block">
-            <span className="mb-1 block font-medium">Função</span>
+            <span className="mb-1 block font-medium">Cargo</span>
             <select
               className="campo"
               value={formulario.funcao}
               onChange={(e) => setFormulario({ ...formulario, funcao: e.target.value })}
             >
-              <option value="">Escolha a função</option>
+              <option value="">Escolha o cargo</option>
               {funcoes.map((fn) => (
                 <option key={fn} value={fn}>
                   {fn}
@@ -150,6 +214,49 @@ export default function Equipe() {
               onChange={(e) => setFormulario({ ...formulario, telefone: e.target.value })}
             />
           </label>
+          {posicoesDoSetor.length > 0 && (
+            <label className="block">
+              <span className="mb-1 block font-medium">Posição preferida (opcional)</span>
+              <select
+                className="campo"
+                value={formulario.posicao_preferida}
+                onChange={(e) => setFormulario({ ...formulario, posicao_preferida: e.target.value })}
+              >
+                <option value="">Nenhuma</option>
+                {posicoesDoSetor.map((p) => (
+                  <option key={p.nome} value={p.nome}>
+                    {p.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div>
+            <span className="mb-1 block font-medium">Situação</span>
+            <div className="grid grid-cols-3 gap-2">
+              {Object.entries(ROTULO_SITUACAO).map(([valor, rotulo]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  className={formulario.situacao === valor ? "botao" : "botao-secundario"}
+                  onClick={() => setFormulario({ ...formulario, situacao: valor })}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          </div>
+          {formulario.situacao !== "ativo" && (
+            <label className="block">
+              <span className="mb-1 block font-medium">Volta ao trabalho em</span>
+              <input
+                type="date"
+                className="campo"
+                value={formulario.situacao_ate}
+                onChange={(e) => setFormulario({ ...formulario, situacao_ate: e.target.value })}
+              />
+            </label>
+          )}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
               type="button"
@@ -169,8 +276,16 @@ export default function Equipe() {
         <p className="text-neutral-600">Carregando...</p>
       ) : (
         <>
+          {[...SETORES, "Sem setor"].map((nomeSetor) => {
+            const lista = ativos.filter((f) => (f.setor ?? "Sem setor") === nomeSetor);
+            if (lista.length === 0) return null;
+            return (
+              <section key={nomeSetor} className="space-y-3">
+                <h2 className="pt-2 text-lg font-semibold">
+                  {nomeSetor} <span className="text-sm font-normal text-neutral-600">({lista.length})</span>
+                </h2>
           <ul className="space-y-3">
-            {ativos.map((f) => (
+            {lista.map((f) => (
               <CartaoFuncionario
                 key={f.id}
                 funcionario={f}
@@ -180,15 +295,21 @@ export default function Equipe() {
                     nome: f.nome,
                     funcao: f.funcao,
                     telefone: f.telefone ?? "",
+                    setor: f.setor ?? "",
+                    sexo: f.sexo ?? "",
+                    posicao_preferida: f.posicao_preferida ?? "",
+                    situacao: f.situacao ?? "ativo",
+                    situacao_ate: f.situacao_ate ?? "",
                   })
                 }
                 aoAlternar={() => alternarAtivo(f)}
               />
             ))}
-            {ativos.length === 0 && (
-              <p className="text-neutral-600">Nenhum funcionário ativo.</p>
-            )}
           </ul>
+              </section>
+            );
+          })}
+          {ativos.length === 0 && <p className="text-neutral-600">Nenhum funcionário ativo.</p>}
 
           {inativos.length > 0 && (
             <section className="space-y-3">
@@ -222,7 +343,17 @@ function CartaoFuncionario({
   return (
     <li className="cartao">
       <p className="text-lg font-semibold">{f.nome}</p>
-      <p className="text-neutral-700">{f.funcao}</p>
+      <p className="text-neutral-700">
+        {f.funcao}
+        {f.sexo ? ` · ${f.sexo}` : ""}
+        {f.posicao_preferida ? ` · prefere ${f.posicao_preferida}` : ""}
+      </p>
+      {f.situacao && f.situacao !== "ativo" && (
+        <p className="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800">
+          {ROTULO_SITUACAO[f.situacao]}
+          {f.situacao_ate ? ` · volta em ${f.situacao_ate.split("-").reverse().join("/")}` : ""}
+        </p>
+      )}
       {f.telefone && (
         <a href={`tel:${f.telefone.replace(/\D/g, "")}`} className="text-neutral-700 underline">
           {f.telefone}
