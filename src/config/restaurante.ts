@@ -42,7 +42,7 @@ export const regrasDeFolga = {
   // Ninguém destes grupos pode folgar no mesmo dia que outro do mesmo grupo.
   naoFolgamNoMesmoDia: [
     {
-      nomes: ["Douglas Bar", "Marcelo Bar", "Jhonatan"],
+      nomes: ["Douglas David", "Marcelo Silva", "Jhonatan Costa"],
       motivo: "Os mais experientes do bar (inclui Douglas e Marcelo no domingo)",
     },
     { cargo: "Recepcionista", motivo: "As recepcionistas não folgam juntas" },
@@ -52,16 +52,16 @@ export const regrasDeFolga = {
     },
     {
       // Quando o chefe de cozinha for contratado, coloque o nome dele nesta lista.
-      nomes: ["André Cristovam", "Douglas Bar", "Geovane"],
+      nomes: ["André Cristovam", "Douglas David", "Geovane"],
       motivo: "Maitre, chefe de cozinha, chefe de bar e gerente não folgam juntos",
     },
-    { nomes: ["Juliana", "Ana Claudia"], motivo: "A Juliana nunca folga junto com a Dona Claudia" },
+    { nomes: ["Juliana de Sousa", "Ana Claudia"], motivo: "A Juliana nunca folga junto com a Dona Claudia" },
   ] as GrupoDeFolga[],
 
   // Ninguém destes grupos folga no mesmo fim de semana (sexta a domingo da mesma semana).
   naoFolgamNoMesmoFimDeSemana: [
     {
-      nomes: ["Matheus", "Allan", "Victor", "Alex"],
+      nomes: ["Mateus Santos", "Allan Castro", "Victor Alexandre", "Alex Alves"],
       motivo: "Os chapas da cozinha não folgam no mesmo fim de semana",
     },
   ] as GrupoDeFolga[],
@@ -69,17 +69,38 @@ export const regrasDeFolga = {
 
   // Dias em que a pessoa nunca folga.
   diasProibidos: [
-    { nome: "Marcelo Bar", dias: [2, 3], motivo: "Marcelo Bar faz a produção na terça e na quarta" },
+    { nome: "Marcelo Silva", dias: [2, 3], motivo: "Marcelo Silva (líder de bar) faz a produção na terça e na quarta" },
   ],
 
   // Dias que a pessoa deve evitar, se der (o domingo do mês continua garantido).
   diasEvitar: [
     {
-      nomes: ["Douglas Bar", "Marcelo Bar", "Jhonatan"],
+      nomes: ["Douglas David", "Marcelo Silva", "Jhonatan Costa"],
       dias: [5, 6],
       motivo: "Os mais experientes do bar evitam folgar na sexta e no sábado",
     },
   ],
+
+  // Exceções combinadas (ex.: um evento). Só valem nas datas indicadas e só para
+  // essas pessoas: a tela mostra "exceção combinada" em vez de erro. Fora dessas
+  // datas, todas as regras acima continuam valendo normalmente.
+  excecoes: [
+    {
+      datas: ["2026-12-13"],
+      nomes: ["André Cristovam", "Fabiola Alves", "Douglas David"],
+      motivo: "evento de dezembro (André folga junto com Fabiola e Douglas David)",
+    },
+    {
+      datas: ["2026-12-13"],
+      nomes: ["Allan Castro", "Victor Alexandre"],
+      motivo: "evento de dezembro (Allan e Victor folgam juntos; Douglas Martins e Alex cobrem a chapa)",
+    },
+    {
+      datas: ["2026-12-27"],
+      nomes: ["Geovane", "Fabiola Alves"],
+      motivo: "evento de dezembro (Geovane folga no dia 27, junto com a Fabiola)",
+    },
+  ] as { datas: string[]; nomes: string[]; motivo: string }[],
 };
 
 // ---------------------------------------------------------------------------
@@ -157,27 +178,27 @@ export const posicoes: Posicao[] = [
 // ---------------------------------------------------------------------------
 export const cozinha = {
   // Quem faz produção de manhã, de terça a sexta.
-  producao: ["Douglas Martins", "Juliana", "Bruno", "Beatriz", "Roselia", "Camila"],
+  producao: ["Douglas Martins", "Juliana de Sousa", "Bruno Chiarini", "Beatriz dos Santos", "Roselia Araujo", "Camila"],
   diasDeProducao: [2, 3, 4, 5],
   // Na sexta, estes saem da produção e trabalham na operação da noite.
-  noiteNaSexta: ["Juliana", "Bruno"],
+  noiteNaSexta: ["Juliana de Sousa", "Bruno Chiarini"],
   // Dias com as duas cozinhas abertas (vale a posição de fim de semana de cada um).
   diasDuasCozinhas: SEX_A_DOM,
   diasUmaCozinha: TER_A_QUI,
   // Posições que cada um pode ocupar, na ordem de preferência.
   habilidades: {
     "Douglas Martins": { semana: [], fimDeSemana: ["Chapa"] },
-    Juliana: { semana: [], fimDeSemana: ["Montagem"] },
+    "Juliana de Sousa": { semana: [], fimDeSemana: ["Montagem"] },
     Camila: { semana: [], fimDeSemana: ["Apoio"] },
-    Bruno: { semana: [], fimDeSemana: ["Fritadeira"] },
-    Beatriz: { semana: [], fimDeSemana: ["Fritadeira", "Sobremesa"] },
-    Roselia: { semana: [], fimDeSemana: ["Apoio"] },
+    "Bruno Chiarini": { semana: [], fimDeSemana: ["Fritadeira"] },
+    "Beatriz dos Santos": { semana: [], fimDeSemana: ["Fritadeira", "Sobremesa"] },
+    "Roselia Araujo": { semana: [], fimDeSemana: ["Apoio"] },
     "Ana Claudia": { semana: ["Montagem"], fimDeSemana: ["Montagem"] },
-    Matheus: { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
-    Allan: { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
-    Victor: { semana: ["Montagem"], fimDeSemana: ["Chapa", "Montagem"] },
-    Felipe: { semana: ["Sobremesa", "Fritadeira"], fimDeSemana: ["Sobremesa", "Fritadeira"] },
-    Alex: { semana: ["Fritadeira", "Sobremesa"], fimDeSemana: ["Chapa", "Fritadeira", "Sobremesa"] },
+    "Mateus Santos": { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
+    "Allan Castro": { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
+    "Victor Alexandre": { semana: ["Montagem"], fimDeSemana: ["Chapa", "Montagem"] },
+    "Felipe Ramos": { semana: ["Sobremesa", "Fritadeira"], fimDeSemana: ["Sobremesa", "Fritadeira"] },
+    "Alex Alves": { semana: ["Fritadeira", "Sobremesa"], fimDeSemana: ["Chapa", "Fritadeira", "Sobremesa"] },
   } as Record<string, { semana: string[]; fimDeSemana: string[] }>,
   // Só entra numa posição para cobrir a folga de alguém (fica por último na fila).
   somenteCobertura: ["Douglas Martins"],

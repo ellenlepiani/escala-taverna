@@ -2,6 +2,7 @@
 // As regras vêm de src/config/restaurante.ts.
 
 import { cozinha, posicoes, regrasDeFolga, type Setor } from "@/config/restaurante";
+
 import { paraData, somarDias } from "@/lib/datas";
 import type { Funcionario } from "@/lib/tipos";
 
@@ -135,9 +136,15 @@ function regrasResolvidas(pessoas: Funcionario[]) {
 // ---------------------------------------------------------------------------
 export type NovaFolga = { funcionario_id: string; data: string };
 
+/**
+ * Monta as folgas do período.
+ * Com `existentes`, completa: mantém as folgas já marcadas (ex.: domingos combinados)
+ * e só preenche o que falta. Devolve apenas as folgas novas.
+ */
 export function gerarFolgas(
   funcionarios: Funcionario[],
   periodo: Periodo,
+  existentes: Set<string> = new Set(),
 ): { folgas: NovaFolga[]; avisos: string[] } {
   const pessoas = funcionarios.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const regras = regrasResolvidas(pessoas);
@@ -209,19 +216,35 @@ export function gerarFolgas(
 
   const domingos = periodo.semanas.map((s) => somarDias(s, 6));
 
+  // 0) Folgas já marcadas ficam como estão.
+  const jaMarcadas = new Set<string>();
+  for (const p of pessoas)
+    for (const data of periodo.dias)
+      if (existentes.has(`${p.id}|${data}`) && !eDiaFechado(data)) {
+        marcar(p, data, semanaDe(data));
+        jaMarcadas.add(`${p.id}|${data}`);
+      }
+
   // 1) Domingos do mês: mulheres 2 intercalados, homens 1.
   for (const p of ordem) {
+    const jaTem = periodo.semanas
+      .map((s, i) => (existentes.has(`${p.id}|${somarDias(s, 6)}`) ? i : -1))
+      .filter((i) => i >= 0);
+    const precisa = p.sexo === "Mulher" ? regrasDeFolga.domingosMulher : regrasDeFolga.domingosHomemMinimo;
+    if (jaTem.length >= precisa) continue;
     const semanasOk = periodo.semanas
       .map((s, i) => ({ s, i }))
-      .filter(({ s }) => trabalhaNoPeriodo(p, somarDias(s, 1)));
+      .filter(({ s }) => trabalhaNoPeriodo(p, somarDias(s, 1)))
+      .filter(({ s }) => !folgasDaPessoaNaSemana.has(`${p.id}|${s}`)) // semana ainda sem folga
+      .filter(({ i }) => jaTem.every((j) => Math.abs(i - j) >= 2)); // intercalado com o que já tem
     if (semanasOk.length === 0) continue;
     const opcoes: number[][] = [];
-    if (p.sexo === "Mulher" && semanasOk.length >= 3) {
+    if (p.sexo === "Mulher" && jaTem.length === 0 && semanasOk.length >= 2) {
       for (const a of semanasOk)
         for (const b of semanasOk) if (b.i - a.i >= 2) opcoes.push([a.i, b.i]);
     }
     if (opcoes.length === 0) {
-      for (const a of semanasOk) opcoes.push([a.i]); // homens: 1 domingo
+      for (const a of semanasOk) opcoes.push([a.i]); // homens (ou o 2º domingo delas): 1 domingo
     }
     let melhor = opcoes[0];
     let melhorCusto = Infinity;
@@ -270,7 +293,8 @@ export function gerarFolgas(
   }
 
   const folgas: NovaFolga[] = [];
-  for (const [data, ids] of porData) for (const id of ids) folgas.push({ funcionario_id: id, data });
+  for (const [data, ids] of porData)
+    for (const id of ids) if (!jaMarcadas.has(`${id}|${data}`)) folgas.push({ funcionario_id: id, data });
   return { folgas, avisos };
 }
 
@@ -278,7 +302,7 @@ export function gerarFolgas(
 // Conferência (vale para a escala gerada e para as mudanças feitas à mão)
 // ---------------------------------------------------------------------------
 export type Aviso = {
-  nivel: "erro" | "atencao";
+  nivel: "erro" | "atencao" | "excecao"; // excecao = combinada (ex.: evento), não é erro
   mensagem: string;
   celulas: string[]; // `${funcionario_id}|${data}`
   setores: string[];
@@ -407,5 +431,40 @@ export function conferirFolgas(
       }
     }
   }
+
+  // Exceções combinadas: o aviso continua aparecendo, mas como exceção (não erro).
+  const excecoes = regrasDeFolga.excecoes.map((e) => ({
+    ...e,
+    ids: new Set(pessoas.filter((p) => e.nomes.some((n) => mesmoNome(n, p.nome))).map((p) => p.id)),
+  }));
+  for (const a of avisos) {
+    if (a.celulas.length === 0) continue;
+    const exc = excecoes.find((e) =>
+      a.celulas.every((c) => {
+        const [id, data] = c.split("|");
+        return e.datas.includes(data) && e.ids.has(id);
+      }),
+    );
+    if (exc) {
+      a.nivel = "excecao";
+      a.mensagem += ` Exceção combinada: ${exc.motivo}.`;
+    }
+  }
   return avisos;
+}
+
+/** Nomes citados nas regras que não existem na equipe (ex.: alguém foi renomeado). */
+export function nomesDasRegrasSemCadastro(funcionarios: Funcionario[]): string[] {
+  const nomes = new Set<string>([
+    ...regrasDeFolga.naoFolgamNoMesmoDia.flatMap((g) => g.nomes ?? []),
+    ...regrasDeFolga.naoFolgamNoMesmoFimDeSemana.flatMap((g) => g.nomes ?? []),
+    ...regrasDeFolga.diasProibidos.map((r) => r.nome),
+    ...regrasDeFolga.diasEvitar.flatMap((r) => r.nomes),
+    ...regrasDeFolga.excecoes.flatMap((e) => e.nomes),
+    ...cozinha.producao,
+    ...cozinha.noiteNaSexta,
+    ...Object.keys(cozinha.habilidades),
+    ...cozinha.somenteCobertura,
+  ]);
+  return [...nomes].filter((n) => !funcionarios.some((f) => mesmoNome(f.nome, n)));
 }

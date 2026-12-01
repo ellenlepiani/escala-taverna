@@ -86,6 +86,23 @@ export async function salvarFolgasGeradas(
   return conjunto;
 }
 
+/** Mantém as folgas atuais, acrescenta as novas e refaz a escala do período. */
+export async function salvarFolgasCompletadas(
+  funcionarios: Funcionario[],
+  atuais: Set<string>,
+  dias: string[],
+  novas: NovaFolga[],
+): Promise<Set<string>> {
+  if (novas.length) {
+    const { error } = await supabase().from("folgas").insert(novas);
+    if (error) throw new Error(`Não foi possível salvar as folgas: ${error.message}`);
+  }
+  const conjunto = new Set(atuais);
+  for (const f of novas) conjunto.add(chave(f.funcionario_id, f.data));
+  await sincronizarEscalas(funcionarios, conjunto, dias);
+  return conjunto;
+}
+
 /**
  * Toque num dia:
  * - se já é folga, retira;

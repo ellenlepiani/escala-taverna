@@ -4,7 +4,15 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { noSetor, SETORES, type Setor } from "@/config/restaurante";
 import { coresPorPessoa } from "@/lib/cores";
-import { carregarFolgas, carregarFuncionarios, chave, mudarSituacao, salvarFolgasGeradas, tocarNoDia } from "@/lib/dadosFolgas";
+import {
+  carregarFolgas,
+  carregarFuncionarios,
+  chave,
+  mudarSituacao,
+  salvarFolgasCompletadas,
+  salvarFolgasGeradas,
+  tocarNoDia,
+} from "@/lib/dadosFolgas";
 import { DIAS_SEMANA_CURTO, diaMes, hojeISO, paraData, somarDias } from "@/lib/datas";
 import {
   afastadoEm,
@@ -14,6 +22,7 @@ import {
   MESES,
   mesDaData,
   mudarMes,
+  nomesDasRegrasSemCadastro,
   periodoDoMes,
   trabalhaNoPeriodo,
 } from "@/lib/folgas";
@@ -62,6 +71,10 @@ export default function FolgasDoMes() {
   const avisosDoSetor = avisos.filter((a) => a.setores.includes(setor));
   const celulasErro = new Set(avisosDoSetor.filter((a) => a.nivel === "erro").flatMap((a) => a.celulas));
   const celulasAtencao = new Set(avisosDoSetor.filter((a) => a.nivel === "atencao").flatMap((a) => a.celulas));
+  const celulasExcecao = new Set(avisosDoSetor.filter((a) => a.nivel === "excecao").flatMap((a) => a.celulas));
+  const problemas = avisosDoSetor.filter((a) => a.nivel !== "excecao");
+  const excecoes = avisosDoSetor.filter((a) => a.nivel === "excecao");
+  const nomesSemCadastro = funcionarios.length ? nomesDasRegrasSemCadastro(funcionarios) : [];
 
   const doSetor = funcionarios.filter((f) => f.setor === setor && f.ativo);
   const naEscala = doSetor.filter((f) => periodo.dias.some((d) => !eDiaFechado(d) && trabalhaNoPeriodo(f, d)));
@@ -71,23 +84,26 @@ export default function FolgasDoMes() {
     [funcionarios, folgas, periodo, setor],
   );
 
-  async function gerar() {
-    if (
-      !confirm(
-        `Montar de novo as folgas de ${diaMes(periodo.inicio)} a ${diaMes(periodo.fim)} para Bar, Salão e Cozinha? As folgas atuais desse período serão substituídas.`,
-      )
-    )
-      return;
+  // completar = mantém as folgas já marcadas (ex.: domingos combinados) e preenche o resto.
+  async function gerar(completar: boolean) {
+    const periodoTexto = `${diaMes(periodo.inicio)} a ${diaMes(periodo.fim)}`;
+    const pergunta = completar
+      ? `Completar as folgas de ${periodoTexto}? As folgas já marcadas ficam como estão; o sistema só preenche o que falta.`
+      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? Todas as folgas atuais desse período, inclusive domingos combinados, serão apagadas.`;
+    if (!confirm(pergunta)) return;
     setOcupado(true);
     setMensagem(null);
     try {
-      const { folgas: novas, avisos: av } = gerarFolgas(funcionarios, periodo);
-      const salvas = await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas);
+      const { folgas: novas, avisos: av } = gerarFolgas(funcionarios, periodo, completar ? folgas : new Set());
+      const salvas = completar
+        ? await salvarFolgasCompletadas(funcionarios, folgas, periodo.dias, novas)
+        : await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas);
       setFolgas(salvas);
+      const feito = completar ? `${novas.length} folga(s) acrescentada(s)` : "Folgas geradas";
       setMensagem(
         av.length
-          ? `Folgas geradas, com ${av.length} ponto(s) para revisar: ${av.join(" ")}`
-          : "Folgas geradas seguindo todas as regras. A escala da semana também foi atualizada.",
+          ? `${feito}, com ${av.length} ponto(s) para revisar: ${av.join(" ")}`
+          : `${feito} seguindo as regras. A escala da semana também foi atualizada.`,
       );
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -142,9 +158,22 @@ export default function FolgasDoMes() {
             ▶
           </button>
         </div>
-        <button className="botao w-full" onClick={gerar} disabled={ocupado || carregando || !funcionarios.length}>
-          {ocupado ? "Salvando..." : "Gerar folgas do mês (todos os setores)"}
-        </button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button className="botao" onClick={() => gerar(true)} disabled={ocupado || carregando || !funcionarios.length}>
+            {ocupado ? "Salvando..." : "Completar folgas"}
+          </button>
+          <button
+            className="botao-secundario"
+            onClick={() => gerar(false)}
+            disabled={ocupado || carregando || !funcionarios.length}
+          >
+            Gerar do zero
+          </button>
+        </div>
+        <p className="text-xs text-neutral-600">
+          <b>Completar</b> mantém o que já está marcado (como domingos combinados) e preenche o resto. <b>Gerar do zero</b>{" "}
+          apaga as folgas do mês e monta tudo de novo. Os dois valem para Bar, Salão e Cozinha.
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -160,6 +189,12 @@ export default function FolgasDoMes() {
           {erro}
         </p>
       )}
+      {nomesSemCadastro.length > 0 && (
+        <p className="cartao border-amber-300 text-sm text-amber-800">
+          ⚠ As regras da casa citam nomes que não estão na equipe: <b>{nomesSemCadastro.join(", ")}</b>. Essas regras
+          ficam sem efeito até o nome bater (confira a tela Equipe ou rode os arquivos SQL do Supabase).
+        </p>
+      )}
       {mensagem && (
         <p className="cartao border-green-300 text-green-800" onClick={() => setMensagem(null)}>
           {mensagem}
@@ -167,17 +202,27 @@ export default function FolgasDoMes() {
       )}
 
       {!carregando && funcionarios.length > 0 && (
-        <details className={`cartao ${avisosDoSetor.some((a) => a.nivel === "erro") ? "border-red-300" : ""}`} open={avisosDoSetor.length > 0 && avisosDoSetor.length <= 6}>
+        <details className={`cartao ${problemas.some((a) => a.nivel === "erro") ? "border-red-300" : ""}`} open={problemas.length > 0 && problemas.length <= 6}>
           <summary className="cursor-pointer font-semibold">
-            {avisosDoSetor.length === 0
+            {problemas.length === 0
               ? `✓ Todas as regras ${noSetor(setor)} estão sendo cumpridas`
-              : `⚠ ${avisosDoSetor.length} aviso(s) ${noSetor(setor)}`}
+              : `⚠ ${problemas.length} aviso(s) ${noSetor(setor)}`}
+            {excecoes.length > 0 && (
+              <span className="block text-sm font-normal text-sky-800">
+                {excecoes.length} exceção(ões) combinada(s), por causa do evento
+              </span>
+            )}
           </summary>
           <ul className="mt-2 space-y-1 text-sm">
-            {avisosDoSetor.map((a, i) => (
+            {problemas.map((a, i) => (
               <li key={i} className={a.nivel === "erro" ? "text-red-700" : "text-amber-700"}>
                 {a.nivel === "erro" ? "● " : "○ "}
                 {a.mensagem}
+              </li>
+            ))}
+            {excecoes.map((a, i) => (
+              <li key={`e${i}`} className="text-sky-800">
+                ◆ {a.mensagem}
               </li>
             ))}
           </ul>
@@ -242,7 +287,9 @@ export default function FolgasDoMes() {
                         ? "ring-2 ring-red-600"
                         : celulasAtencao.has(k)
                           ? "ring-2 ring-amber-500"
-                          : "";
+                          : celulasExcecao.has(k)
+                            ? "ring-2 ring-sky-500"
+                            : "";
                       return (
                         <td key={d} className={`p-0.5 ${ds === 0 ? "bg-amber-50" : ""}`}>
                           <button
