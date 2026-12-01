@@ -6,9 +6,16 @@ import { coresPorPessoa } from "@/lib/cores";
 import { carregarFolgas, carregarFuncionarios } from "@/lib/dadosFolgas";
 import { DIAS_SEMANA_CURTO, diaMes, hojeISO, paraData, somarDias } from "@/lib/datas";
 import { MESES, mesDaData, periodoDoMes, semanaDe } from "@/lib/folgas";
-import { montarMapaDoDia, posicoesDoSetor, resumoDeExtras, ROTULO_RECOMENDACAO, type Recomendacao } from "@/lib/mapa";
+import {
+  montarMapaDoDia,
+  posicoesDoSetor,
+  resumoDeExtras,
+  ROTULO_RECOMENDACAO,
+  sugestoesDeContratacao,
+  type Recomendacao,
+} from "@/lib/mapa";
 import { variaveisConfiguradas } from "@/lib/supabase";
-import type { Funcionario } from "@/lib/tipos";
+import { ROTULO_AFASTAMENTO, type Funcionario } from "@/lib/tipos";
 
 const COR_RECOMENDACAO: Record<Recomendacao, string> = {
   contratar: "bg-red-100 text-red-800 border-red-300",
@@ -58,6 +65,7 @@ export default function MapaDePosicoes() {
     () => (funcionarios.length ? resumoDeExtras(funcionarios, folgas, periodo, setor) : null),
     [funcionarios, folgas, periodo, setor],
   );
+  const contratacoes = useMemo(() => (resumo ? sugestoesDeContratacao(resumo, periodo) : null), [resumo, periodo]);
   const recomendacaoDe = new Map(resumo?.linhas.map((l) => [l.posicao.nome, l.recomendacao]) ?? []);
   const linhasPosicoes = posicoesDoSetor(setor).filter((p) => dias.some((d) => p.dias.includes(paraData(d).getDay())));
   const semFolgas = !carregando && funcionarios.length > 0 && folgas.size === 0;
@@ -189,6 +197,12 @@ export default function MapaDePosicoes() {
               mapas[i].outros.filter((o) => !o.papel.startsWith("Produção")).map((o) => ({ f: o.funcionario, extra: o.papel })),
             )}
             {listaPorDia("De folga", (i) => mapas[i].folga.map((f) => ({ f })))}
+            {listaPorDia("Fora hoje (férias, licença, ausência)", (i) =>
+              mapas[i].fora.map(({ funcionario, afastamento }) => ({
+                f: funcionario,
+                extra: `${ROTULO_AFASTAMENTO[afastamento.tipo]}${afastamento.observacao ? ` · ${afastamento.observacao}` : ""}`,
+              })),
+            )}
             <tr className="border-t-2 border-neutral-300">
               <th className="sticky left-0 z-[1] bg-white p-2 text-left text-xs text-orange-700">Extras no dia</th>
               {mapas.map((m) => (
@@ -212,14 +226,52 @@ export default function MapaDePosicoes() {
               <p className="text-xs text-neutral-600">diárias de Extra no mês</p>
             </div>
             <div className="rounded-xl bg-red-50 p-3">
-              <p className="text-2xl font-bold text-red-800">{resumo.contratar}</p>
-              <p className="text-xs text-neutral-600">posições em que vale contratar</p>
+              <p className="text-2xl font-bold text-red-800">{contratacoes?.sugestoes.length ?? 0}</p>
+              <p className="text-xs text-neutral-600">contratações sugeridas</p>
             </div>
             <div className="col-span-2 rounded-xl bg-neutral-100 p-3 sm:col-span-1">
               <p className="text-2xl font-bold">{resumo.equivalenteTempoIntegral.toFixed(1).replace(".", ",")}</p>
               <p className="text-xs text-neutral-600">pessoas fixas equivalentes (5 dias/semana)</p>
             </div>
           </div>
+          {contratacoes && contratacoes.sugestoes.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="font-semibold">Sugestão de contratação</h3>
+              <p className="text-sm text-neutral-700">
+                O sistema junta os Extras que se repetem toda semana em perfis de uma pessoa fixa (5 dias por semana, escala
+                5x2). Quando os dias se completam, junta posições diferentes, inclusive em <b>função mista</b> (parte
+                atendimento, parte recepção).
+              </p>
+              <ol className="space-y-2">
+                {contratacoes.sugestoes.map((c, i) => (
+                  <li key={i} className="rounded-xl border border-red-200 bg-red-50 p-3">
+                    <p className="font-semibold text-red-900">
+                      {i + 1}. {c.cargo}
+                      {c.mista && (
+                        <span className="mt-1 block w-fit rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-red-800">
+                          função mista: parte atendimento, parte recepção
+                        </span>
+                      )}
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-sm">
+                      {c.dias.map((d) => (
+                        <li key={d.ds} className={d.folga ? "text-neutral-500" : ""}>
+                          <b>{DIAS_SEMANA_CURTO[d.ds]}</b>: {d.posicao}
+                          {c.mista && !d.folga ? ` (${d.familia.toLowerCase()})` : ""}
+                          {d.folga ? " · dia da folga dele (continua com Extra)" : ""}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 text-xs text-neutral-700">Elimina cerca de {c.diariasNoMes} diárias de Extra no mês.</p>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-sm text-neutral-700">
+                Com essas contratações, o mês cairia de <b>{resumo.totalExtras}</b> para cerca de{" "}
+                <b>{contratacoes.diariasRestantes}</b> diárias de Extra (o que sobra é de fim de semana ou esporádico).
+              </p>
+            </div>
+          )}
           <ul className="space-y-1 text-xs text-neutral-700">
             <li>
               <b className="text-red-800">Contratar</b>: Extra em {regraExtras.contratarAPartirDe} dias ou mais por semana. Sai

@@ -2,21 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { COR_AFASTAMENTO, EtiquetaAfastamento, PainelAfastamentos, textoPeriodo } from "@/components/Afastamentos";
 import { noSetor, SETORES, type Setor } from "@/config/restaurante";
 import { coresPorPessoa } from "@/lib/cores";
 import {
   carregarFolgas,
   carregarFuncionarios,
   chave,
-  mudarSituacao,
   salvarFolgasCompletadas,
   salvarFolgasGeradas,
   tocarNoDia,
 } from "@/lib/dadosFolgas";
 import { DIAS_SEMANA_CURTO, diaMes, hojeISO, paraData, somarDias } from "@/lib/datas";
 import {
-  afastadoEm,
+  afastamentoEm,
   conferirFolgas,
+  emFeriasOuLicenca,
   eDiaFechado,
   gerarFolgas,
   MESES,
@@ -28,9 +29,7 @@ import {
 } from "@/lib/folgas";
 import { resumoDeExtras } from "@/lib/mapa";
 import { variaveisConfiguradas } from "@/lib/supabase";
-import type { Funcionario } from "@/lib/tipos";
-
-const ROTULO_SITUACAO: Record<string, string> = { ativo: "Ativo", ferias: "Férias", licenca: "Licença" };
+import { ROTULO_AFASTAMENTO, type Funcionario } from "@/lib/tipos";
 
 export default function FolgasDoMes() {
   const [mes, setMes] = useState(() => mesDaData(somarDias(hojeISO(), 7)));
@@ -43,7 +42,7 @@ export default function FolgasDoMes() {
   );
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [aberto, setAberto] = useState<Funcionario | null>(null);
+  const [abertoId, setAbertoId] = useState<string | null>(null);
 
   const periodo = useMemo(() => periodoDoMes(mes.ano, mes.mes), [mes]);
   const chaveMes = `${mes.ano}-${mes.mes}`;
@@ -78,7 +77,23 @@ export default function FolgasDoMes() {
 
   const doSetor = funcionarios.filter((f) => f.setor === setor && f.ativo);
   const naEscala = doSetor.filter((f) => periodo.dias.some((d) => !eDiaFechado(d) && trabalhaNoPeriodo(f, d)));
-  const afastados = doSetor.filter((f) => periodo.dias.some((d) => afastadoEm(f, d)));
+  // Períodos de férias, licença e ausência que tocam o mês, por pessoa do setor.
+  const afastadosNoMes = doSetor
+    .map((f) => ({
+      f,
+      periodos: (f.afastamentos ?? []).filter((a) => a.inicio <= periodo.fim && a.fim >= periodo.inicio),
+      antigo: !f.afastamentos && periodo.dias.some((d) => afastamentoEm(f, d)),
+    }))
+    .filter((x) => x.periodos.length > 0 || x.antigo);
+  const aberto = funcionarios.find((f) => f.id === abertoId) ?? null;
+
+  async function recarregarEquipe() {
+    try {
+      setFuncionarios(await carregarFuncionarios());
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }
   const extras = useMemo(
     () => (funcionarios.length ? resumoDeExtras(funcionarios, folgas, periodo, setor) : null),
     [funcionarios, folgas, periodo, setor],
@@ -122,20 +137,9 @@ export default function FolgasDoMes() {
     setOcupado(false);
   }
 
-  async function salvarSituacao(f: Funcionario, situacao: string, ate: string | null) {
-    setOcupado(true);
-    try {
-      const novo = await mudarSituacao(funcionarios, folgas, f, situacao, ate, periodo.dias);
-      setFuncionarios((lista) => lista.map((x) => (x.id === novo.id ? novo : x)));
-      setAberto(null);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    }
-    setOcupado(false);
-  }
-
   const domingos = periodo.semanas.map((s) => somarDias(s, 6));
-  const folgasNoMes = (f: Funcionario) => periodo.dias.filter((d) => folgas.has(chave(f.id, d)));
+  // Folga que cai dentro de férias/licença não conta (a pessoa já está fora).
+  const folgasNoMes = (f: Funcionario) => periodo.dias.filter((d) => folgas.has(chave(f.id, d)) && !emFeriasOuLicenca(f, d));
 
   return (
     <div className="space-y-4">
@@ -231,7 +235,7 @@ export default function FolgasDoMes() {
 
       <p className="text-sm text-neutral-600">
         Toque num dia para <b>mudar a folga da semana</b> para ele. Toque numa folga para retirá-la. Toque no nome para
-        férias ou licença. Arraste a tabela para o lado para ver o mês inteiro.
+        cadastrar férias, licença ou ausência. Arraste a tabela para o lado para ver o mês inteiro.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_200px]">
@@ -264,7 +268,7 @@ export default function FolgasDoMes() {
                       <button
                         className="w-full rounded-lg border-l-4 px-2 py-1 text-left"
                         style={{ background: cor.fundo, borderColor: cor.forte }}
-                        onClick={() => setAberto(f)}
+                        onClick={() => setAbertoId(f.id)}
                       >
                         <span className="block leading-tight font-semibold">{f.nome}</span>
                         <span className="block text-xs font-normal text-neutral-700">
@@ -275,12 +279,23 @@ export default function FolgasDoMes() {
                     {periodo.dias.map((d) => {
                       const ds = paraData(d).getDay();
                       if (ds === 1) return <td key={d} className="bg-neutral-200" />;
-                      if (!trabalhaNoPeriodo(f, d))
+                      const fora = afastamentoEm(f, d);
+                      if (fora) {
+                        const corFora = COR_AFASTAMENTO[fora.tipo];
                         return (
-                          <td key={d} className="p-0.5 text-center text-xs text-neutral-400">
-                            afast.
+                          <td key={d} className="p-0.5">
+                            <button
+                              className="h-10 w-full min-w-[36px] rounded-md text-xs font-bold"
+                              style={{ background: corFora.fundo, color: corFora.texto }}
+                              onClick={() => setAbertoId(f.id)}
+                              title={`${ROTULO_AFASTAMENTO[fora.tipo]}${fora.observacao ? `: ${fora.observacao}` : ""}`}
+                              aria-label={`${f.nome} ${diaMes(d)} ${ROTULO_AFASTAMENTO[fora.tipo]}`}
+                            >
+                              {corFora.curto}
+                            </button>
                           </td>
                         );
+                      }
                       const folga = folgas.has(chave(f.id, d));
                       const k = chave(f.id, d);
                       const anel = celulasErro.has(k)
@@ -331,17 +346,27 @@ export default function FolgasDoMes() {
         </div>
 
         <aside className="cartao h-fit space-y-2">
-          <h2 className="font-semibold">Férias / Licença</h2>
-          {afastados.length === 0 && <p className="text-sm text-neutral-600">Ninguém afastado neste mês.</p>}
-          {afastados.map((f) => (
-            <button key={f.id} className="w-full rounded-lg border border-neutral-200 bg-neutral-50 p-2 text-left" onClick={() => setAberto(f)}>
+          <h2 className="font-semibold">Férias / Licença / Ausência</h2>
+          {afastadosNoMes.length === 0 && <p className="text-sm text-neutral-600">Ninguém fora neste mês.</p>}
+          {afastadosNoMes.map(({ f, periodos }) => (
+            <button
+              key={f.id}
+              className="w-full space-y-1 rounded-lg border border-neutral-200 bg-neutral-50 p-2 text-left"
+              onClick={() => setAbertoId(f.id)}
+            >
               <span className="block font-semibold">{f.nome}</span>
-              <span className="block text-xs text-neutral-600">
-                {f.funcao} · {ROTULO_SITUACAO[f.situacao ?? "ativo"]}
-                {f.situacao_ate ? ` · volta em ${diaMes(f.situacao_ate)}/${f.situacao_ate.slice(0, 4)}` : ""}
-              </span>
+              {periodos.map((a) => (
+                <span key={a.id} className="block text-xs text-neutral-700">
+                  <EtiquetaAfastamento tipo={a.tipo} /> {textoPeriodo(a)}
+                  {a.observacao ? ` · ${a.observacao}` : ""}
+                </span>
+              ))}
+              {periodos.length === 0 && <span className="block text-xs text-neutral-600">{f.funcao} · afastado</span>}
             </button>
           ))}
+          <Link href="/afastamentos" className="block pt-1 text-sm font-semibold underline">
+            Ver todas as férias e ausências
+          </Link>
         </aside>
       </div>
 
@@ -355,83 +380,17 @@ export default function FolgasDoMes() {
       </div>
 
       {aberto && (
-        <PainelPessoa
-          funcionario={aberto}
-          folgasNoMes={folgasNoMes(aberto)}
-          ocupado={ocupado}
-          aoFechar={() => setAberto(null)}
-          aoSalvar={salvarSituacao}
-        />
-      )}
-    </div>
-  );
-}
-
-function PainelPessoa({
-  funcionario: f,
-  folgasNoMes,
-  ocupado,
-  aoFechar,
-  aoSalvar,
-}: {
-  funcionario: Funcionario;
-  folgasNoMes: string[];
-  ocupado: boolean;
-  aoFechar: () => void;
-  aoSalvar: (f: Funcionario, situacao: string, ate: string | null) => void;
-}) {
-  const [situacao, setSituacao] = useState(f.situacao ?? "ativo");
-  const [ate, setAte] = useState(f.situacao_ate ?? "");
-  return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/40 sm:items-center" onClick={aoFechar}>
-      <div
-        className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 shadow-lg sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div>
-          <h2 className="text-xl font-bold">{f.nome}</h2>
-          <p className="text-neutral-600">
-            {f.funcao} · {f.setor} · {f.sexo ?? "sexo não informado"}
+        <PainelAfastamentos funcionario={aberto} aoMudou={recarregarEquipe} aoFechar={() => setAbertoId(null)}>
+          <p className="text-sm">
+            <b>Folgas no mês</b> (além das segundas):{" "}
+            {folgasNoMes(aberto).length
+              ? folgasNoMes(aberto)
+                  .map((d) => `${DIAS_SEMANA_CURTO[paraData(d).getDay()]} ${diaMes(d)}`)
+                  .join(", ")
+              : "nenhuma"}
           </p>
-        </div>
-        <p className="text-sm">
-          <b>Folgas no mês</b> (além das segundas):{" "}
-          {folgasNoMes.length ? folgasNoMes.map((d) => `${DIAS_SEMANA_CURTO[paraData(d).getDay()]} ${diaMes(d)}`).join(", ") : "nenhuma"}
-        </p>
-        <div>
-          <p className="mb-1 font-medium">Situação</p>
-          <div className="grid grid-cols-3 gap-2">
-            {Object.entries(ROTULO_SITUACAO).map(([valor, rotulo]) => (
-              <button
-                key={valor}
-                className={situacao === valor ? "botao" : "botao-secundario"}
-                onClick={() => setSituacao(valor)}
-              >
-                {rotulo}
-              </button>
-            ))}
-          </div>
-        </div>
-        {situacao !== "ativo" && (
-          <label className="block">
-            <span className="mb-1 block font-medium">Volta ao trabalho em</span>
-            <input type="date" className="campo" value={ate} onChange={(e) => setAte(e.target.value)} />
-            <span className="text-xs text-neutral-600">Deixe vazio se ainda não tem data.</span>
-          </label>
-        )}
-        <div className="grid grid-cols-2 gap-3">
-          <button className="botao-secundario" onClick={aoFechar}>
-            Cancelar
-          </button>
-          <button className="botao" disabled={ocupado} onClick={() => aoSalvar(f, situacao, ate || null)}>
-            Salvar
-          </button>
-        </div>
-        <p className="text-xs text-neutral-600">
-          Quem entra de férias ou licença sai da escala. Depois de mudar, use “Gerar folgas do mês” se quiser redistribuir
-          as folgas da equipe.
-        </p>
-      </div>
+        </PainelAfastamentos>
+      )}
     </div>
   );
 }

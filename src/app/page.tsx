@@ -39,7 +39,7 @@ export default function Inicio() {
     <div className="space-y-5">
       <section className="cartao">
         <h1 className="text-2xl font-bold">Escala de funcionários</h1>
-        <p className="mt-2 text-neutral-700">Folgas do mês (escala 5x2), mapa de posições do Salão, Bar e Cozinha, escala da semana e equipe.</p>
+        <p className="mt-2 text-neutral-700">Folgas do mês (escala 5x2), mapa de posições do Salão, Bar e Cozinha, férias e ausências, escala da semana, equipe e regras.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Link href="/folgas" className="botao">
             Folgas do mês
@@ -47,11 +47,17 @@ export default function Inicio() {
           <Link href="/posicoes" className="botao">
             Mapa de posições
           </Link>
+          <Link href="/afastamentos" className="botao-secundario">
+            Férias e ausências
+          </Link>
           <Link href="/escala" className="botao-secundario">
             Escala da semana
           </Link>
           <Link href="/equipe" className="botao-secundario">
             Equipe
+          </Link>
+          <Link href="/regras" className="botao-secundario">
+            Regras
           </Link>
         </div>
       </section>

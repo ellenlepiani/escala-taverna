@@ -4,7 +4,7 @@
 import { cozinha, posicoes, regrasDeFolga, type Setor } from "@/config/restaurante";
 
 import { paraData, somarDias } from "@/lib/datas";
-import type { Funcionario } from "@/lib/tipos";
+import type { Afastamento, Funcionario } from "@/lib/tipos";
 
 export const MESES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -65,16 +65,95 @@ export function eDiaFechado(iso: string) {
   return diaSemana(iso) === regrasDeFolga.diaFechado;
 }
 
-/** Está de férias ou licença nesta data? */
-export function afastadoEm(f: Funcionario, iso: string): boolean {
+// ---------------------------------------------------------------------------
+// Afastamentos: férias, licença e ausência (falta, atestado)
+// ---------------------------------------------------------------------------
+
+/** Afastamento que cobre esta data (férias/licença têm prioridade sobre ausência). */
+export function afastamentoEm(f: Funcionario, iso: string): Afastamento | null {
+  if (f.afastamentos) {
+    const doDia = f.afastamentos.filter((a) => a.inicio <= iso && iso <= a.fim);
+    return doDia.find((a) => a.tipo !== "ausencia") ?? doDia[0] ?? null;
+  }
+  // Compatibilidade: situação antiga, antes de rodar supabase/afastamentos.sql.
   const s = f.situacao ?? "ativo";
-  if (s === "ativo") return false;
-  return !f.situacao_ate || iso < f.situacao_ate;
+  if ((s === "ferias" || s === "licenca") && (!f.situacao_ate || iso < f.situacao_ate)) {
+    return {
+      id: "antigo",
+      funcionario_id: f.id,
+      tipo: s,
+      inicio: "2000-01-01",
+      fim: f.situacao_ate ? somarDias(f.situacao_ate, -1) : "9999-12-31",
+      observacao: null,
+    };
+  }
+  return null;
+}
+
+/** Fora nesta data por qualquer motivo (férias, licença ou ausência)? */
+export function afastadoEm(f: Funcionario, iso: string): boolean {
+  return afastamentoEm(f, iso) !== null;
+}
+
+/** De férias ou licença nesta data? (a ausência não conta aqui) */
+export function emFeriasOuLicenca(f: Funcionario, iso: string): boolean {
+  const a = afastamentoEm(f, iso);
+  return !!a && a.tipo !== "ausencia";
+}
+
+/** Ausente (falta, atestado) nesta data? */
+export function ausenteEm(f: Funcionario, iso: string): boolean {
+  return afastamentoEm(f, iso)?.tipo === "ausencia";
 }
 
 /** Entra na escala nesta data? (ativo, não desativado e não afastado) */
 export function trabalhaNoPeriodo(f: Funcionario, iso: string): boolean {
   return f.ativo && !afastadoEm(f, iso);
+}
+
+/** Semana sem férias/licença de terça a domingo: só ela exige a 2ª folga. */
+export function semanaLivre(f: Funcionario, segunda: string): boolean {
+  return f.ativo && [1, 2, 3, 4, 5, 6].every((k) => !emFeriasOuLicenca(f, somarDias(segunda, k)));
+}
+
+/**
+ * Volta de férias: os primeiros domingos depois da volta são trabalhados e o
+ * seguinte é folga (ex.: trabalha 3, folga no 4º), no mesmo mês ou no próximo.
+ * Devolve null se a regra não afeta este período.
+ */
+export function domingosAposFerias(
+  f: Funcionario,
+  periodo: Periodo,
+): { volta: string; bloqueados: string[]; obrigatorios: string[] } | null {
+  const regra = regrasDeFolga.domingosAposFerias;
+  const voltas = (f.afastamentos ?? [])
+    .filter((a) => regra.tipos.includes(a.tipo))
+    .map((a) => somarDias(a.fim, 1))
+    .sort();
+  if (voltas.length === 0) return null;
+  const domingos = periodo.semanas.map((s) => somarDias(s, 6));
+  const bloqueados: string[] = [];
+  const obrigatorios: string[] = [];
+  let voltaUsada = "";
+  let afeta = false;
+  for (const domingo of domingos) {
+    const volta = [...voltas].reverse().find((v) => v <= domingo);
+    if (!volta) continue;
+    const primeiroDomingo = somarDias(volta, (7 - diaSemana(volta)) % 7);
+    const n = Math.round((paraData(domingo).getTime() - paraData(primeiroDomingo).getTime()) / (7 * 864e5)) + 1;
+    if (n <= regra.domingosTrabalhados) {
+      bloqueados.push(domingo);
+      afeta = true;
+      voltaUsada = volta;
+    } else if (n === regra.domingosTrabalhados + 1) {
+      obrigatorios.push(domingo);
+      afeta = true;
+      voltaUsada = volta;
+    } else if (afeta && f.sexo === "Mulher" && n === regra.domingosTrabalhados + 3) {
+      obrigatorios.push(domingo); // mulheres: o próximo, intercalado, no mesmo mês
+    }
+  }
+  return afeta ? { volta: voltaUsada, bloqueados, obrigatorios } : null;
 }
 
 export function mesmoNome(a: string, b: string) {
@@ -220,13 +299,25 @@ export function gerarFolgas(
   const jaMarcadas = new Set<string>();
   for (const p of pessoas)
     for (const data of periodo.dias)
-      if (existentes.has(`${p.id}|${data}`) && !eDiaFechado(data)) {
+      if (existentes.has(`${p.id}|${data}`) && !eDiaFechado(data) && !emFeriasOuLicenca(p, data)) {
         marcar(p, data, semanaDe(data));
         jaMarcadas.add(`${p.id}|${data}`);
       }
 
+  // Volta de férias: domingos bloqueados e o domingo obrigatório de cada um.
+  const posFerias = new Map(pessoas.map((p) => [p.id, domingosAposFerias(p, periodo)]));
+
   // 1) Domingos do mês: mulheres 2 intercalados, homens 1.
   for (const p of ordem) {
+    const pf = posFerias.get(p.id);
+    if (pf) {
+      // Voltou de férias: só o(s) domingo(s) obrigatório(s) neste mês.
+      for (const d of pf.obrigatorios) {
+        const seg = semanaDe(d);
+        if (semanaLivre(p, seg) && !ausenteEm(p, d) && !folgasDaPessoaNaSemana.has(`${p.id}|${seg}`)) marcar(p, d, seg);
+      }
+      continue;
+    }
     const jaTem = periodo.semanas
       .map((s, i) => (existentes.has(`${p.id}|${somarDias(s, 6)}`) ? i : -1))
       .filter((i) => i >= 0);
@@ -234,7 +325,7 @@ export function gerarFolgas(
     if (jaTem.length >= precisa) continue;
     const semanasOk = periodo.semanas
       .map((s, i) => ({ s, i }))
-      .filter(({ s }) => trabalhaNoPeriodo(p, somarDias(s, 1)))
+      .filter(({ s }) => semanaLivre(p, s) && !ausenteEm(p, somarDias(s, 6)))
       .filter(({ s }) => !folgasDaPessoaNaSemana.has(`${p.id}|${s}`)) // semana ainda sem folga
       .filter(({ i }) => jaTem.every((j) => Math.abs(i - j) >= 2)); // intercalado com o que já tem
     if (semanasOk.length === 0) continue;
@@ -266,15 +357,17 @@ export function gerarFolgas(
   // 2) Demais semanas: a folga entre terça e sábado (ou domingo extra para homens).
   for (const segunda of periodo.semanas) {
     for (const p of ordem) {
-      const terca = somarDias(segunda, 1);
-      if (!trabalhaNoPeriodo(p, terca)) continue;
+      if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige folga
       if (folgasDaPessoaNaSemana.has(`${p.id}|${segunda}`)) continue;
+      const pf = posFerias.get(p.id);
       let melhorData = "";
       let melhorCusto = Infinity;
       for (let k = 1; k <= 6; k++) {
         const data = somarDias(segunda, k);
         const ds = diaSemana(data);
         if (ds === 0 && p.sexo === "Mulher") continue; // mulheres: só os 2 domingos
+        if (ds === 0 && pf) continue; // voltou de férias: domingos seguem a regra da volta
+        if (ausenteEm(p, data)) continue; // não gasta a folga num dia de ausência
         if (regras.proibidos.get(p.id)?.dias.includes(ds)) continue;
         let custo = (regrasDeFolga.custoDoDia[ds] ?? 5) * 10;
         custo += (carga.get(grupo(p, data)) ?? 0) * 6;
@@ -319,14 +412,18 @@ export function conferirFolgas(
   const regras = regrasResolvidas(pessoas);
   const porId = new Map(pessoas.map((p) => [p.id, p]));
   const avisos: Aviso[] = [];
-  const tem = (id: string, data: string) => folgasIds.has(`${id}|${data}`);
+  // Folga dentro de férias/licença não conta (a pessoa já está fora).
+  const tem = (id: string, data: string) => {
+    const p = porId.get(id);
+    return folgasIds.has(`${id}|${data}`) && !!p && !emFeriasOuLicenca(p, data);
+  };
   const setor = (id: string) => porId.get(id)?.setor ?? "";
   const nome = (id: string) => porId.get(id)?.nome ?? "?";
 
   for (const p of pessoas) {
     // 2 folgas por semana (segunda + 1)
     for (const segunda of periodo.semanas) {
-      if (!trabalhaNoPeriodo(p, somarDias(segunda, 1))) continue;
+      if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige a 2ª folga
       const datas = [1, 2, 3, 4, 5, 6].map((k) => somarDias(segunda, k)).filter((d) => tem(p.id, d));
       if (datas.length !== 1) {
         avisos.push({
@@ -340,8 +437,41 @@ export function conferirFolgas(
         });
       }
     }
+    // Folga que cai num dia de ausência (falta, atestado)
+    for (const d of periodo.dias) {
+      if (tem(p.id, d) && ausenteEm(p, d)) {
+        avisos.push({
+          nivel: "atencao",
+          mensagem: `${dm(d)}: a folga de ${p.nome} cai num dia de ausência (${afastamentoEm(p, d)?.observacao || "ausência"}). Vale mudar a folga para outro dia da semana.`,
+          celulas: [`${p.id}|${d}`],
+          setores: [p.setor ?? ""],
+        });
+      }
+    }
+    // Domingos após a volta das férias
+    const pf = domingosAposFerias(p, periodo);
+    if (pf) {
+      const n = regrasDeFolga.domingosAposFerias.domingosTrabalhados;
+      for (const d of pf.bloqueados)
+        if (tem(p.id, d))
+          avisos.push({
+            nivel: "atencao",
+            mensagem: `${p.nome} voltou de férias em ${dm(pf.volta)}: trabalha os ${n} primeiros domingos (folga em ${dm(d)} não deveria acontecer).`,
+            celulas: [`${p.id}|${d}`],
+            setores: [p.setor ?? ""],
+          });
+      for (const d of pf.obrigatorios)
+        if (!tem(p.id, d) && !afastadoEm(p, d))
+          avisos.push({
+            nivel: "atencao",
+            mensagem: `${p.nome} voltou de férias em ${dm(pf.volta)}: deve folgar no domingo ${dm(d)} (${n + 1}º domingo depois da volta).`,
+            celulas: [],
+            setores: [p.setor ?? ""],
+          });
+      continue; // a cota normal de domingos não vale no mês da volta
+    }
     // Domingos do mês
-    const semanasAtivas = periodo.semanas.filter((s) => trabalhaNoPeriodo(p, somarDias(s, 1)));
+    const semanasAtivas = periodo.semanas.filter((s) => semanaLivre(p, s));
     if (semanasAtivas.length === periodo.semanas.length) {
       const idx = periodo.semanas
         .map((s, i) => (tem(p.id, somarDias(s, 6)) ? i : -1))

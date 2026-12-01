@@ -6,12 +6,13 @@ import {
   extras as regraExtras,
   papelSemPosicao,
   posicoes,
+  regrasDeFolga,
   type Posicao,
   type Setor,
 } from "@/config/restaurante";
 import { paraData } from "@/lib/datas";
-import { eDiaFechado, mesmoNome, trabalhaNoPeriodo, turnoDoDia, type Periodo } from "@/lib/folgas";
-import type { Funcionario } from "@/lib/tipos";
+import { afastamentoEm, eDiaFechado, mesmoNome, trabalhaNoPeriodo, turnoDoDia, type Periodo } from "@/lib/folgas";
+import type { Afastamento, Funcionario } from "@/lib/tipos";
 
 export type LinhaMapa = {
   posicao: Posicao;
@@ -26,6 +27,7 @@ export type MapaDoDia = {
   linhas: LinhaMapa[];
   outros: { funcionario: Funcionario; papel: string }[];
   folga: Funcionario[];
+  fora: { funcionario: Funcionario; afastamento: Afastamento }[]; // férias, licença, ausência
 };
 
 const diaSemana = (iso: string) => paraData(iso).getDay();
@@ -99,7 +101,12 @@ export function montarMapaDoDia(
   const doSetor = funcionarios
     .filter((f) => f.setor === setor && trabalhaNoPeriodo(f, data))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  if (eDiaFechado(data)) return { data, fechado: true, linhas: [], outros: [], folga: [] };
+  if (eDiaFechado(data)) return { data, fechado: true, linhas: [], outros: [], folga: [], fora: [] };
+  const fora = funcionarios
+    .filter((f) => f.setor === setor && f.ativo)
+    .map((f) => ({ funcionario: f, afastamento: afastamentoEm(f, data) }))
+    .filter((x): x is MapaDoDia["fora"][number] => x.afastamento !== null)
+    .sort((a, b) => a.funcionario.nome.localeCompare(b.funcionario.nome, "pt-BR"));
 
   const ds = diaSemana(data);
   const folga = doSetor.filter((f) => folgasIds.has(`${f.id}|${data}`));
@@ -158,7 +165,7 @@ export function montarMapaDoDia(
     if (usados.has(f.id)) continue;
     outros.push({ funcionario: f, papel: papelSemPosicao[f.funcao] ?? "Volante / apoio" });
   }
-  return { data, fechado: false, linhas, outros, folga };
+  return { data, fechado: false, linhas, outros, folga, fora };
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +185,7 @@ export type LinhaResumo = {
   diasExtra: number;
   porSemana: number;
   recomendacao: Recomendacao | null;
+  datasExtra: string[];
 };
 
 export function resumoDeExtras(
@@ -187,7 +195,10 @@ export function resumoDeExtras(
   setor: Setor,
 ) {
   const linhas = new Map<Posicao, LinhaResumo>(
-    posicoesDoSetor(setor).map((p) => [p, { posicao: p, diasAbertos: 0, diasExtra: 0, porSemana: 0, recomendacao: null }]),
+    posicoesDoSetor(setor).map((p) => [
+      p,
+      { posicao: p, diasAbertos: 0, diasExtra: 0, porSemana: 0, recomendacao: null, datasExtra: [] },
+    ]),
   );
   const extrasPorDia: Record<string, number> = {};
   for (const data of periodo.dias) {
@@ -199,6 +210,7 @@ export function resumoDeExtras(
       r.diasAbertos++;
       if (!l.funcionario) {
         r.diasExtra++;
+        r.datasExtra.push(data);
         extrasPorDia[data]++;
       }
     }
@@ -225,4 +237,122 @@ export function resumoDeExtras(
     // Uma pessoa fixa trabalha 5 dias por semana (escala 5x2).
     equivalenteTempoIntegral: totalExtras / (5 * semanas),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Sugestões de contratação
+// Junta as necessidades de Extra que se repetem toda semana em perfis de uma
+// pessoa fixa (5 dias por semana). Pode juntar posições diferentes cujos dias se
+// completam, inclusive funções mistas (ex.: atendimento ter–qui + recepção sex–dom).
+// ---------------------------------------------------------------------------
+const ORDEM_DIAS = [2, 3, 4, 5, 6, 0];
+
+export type DiaDaSugestao = { ds: number; posicao: string; familia: string; folga?: boolean };
+
+export type SugestaoContratacao = {
+  cargo: string;
+  mista: boolean;
+  dias: DiaDaSugestao[]; // em ordem de terça a domingo
+  diariasNoMes: number; // diárias de Extra que a contratação elimina (estimativa)
+};
+
+/** Família de contratação da posição (ex.: Atendente, Recepcionista, Auxiliar de cozinha). */
+export function familiaDaPosicao(pos: Posicao): string {
+  if (pos.setor === "Cozinha") return regraExtras.familiaCozinha[pos.funcao ?? ""] ?? regraExtras.familiaCozinhaPadrao;
+  return pos.cargos?.[0] ?? pos.nome;
+}
+
+function cargoDoGrupo(familias: Set<string>): { cargo: string; mista: boolean } | null {
+  if (familias.size === 1) return { cargo: [...familias][0], mista: false };
+  const mista = regraExtras.funcoesMistas.find((m) => [...familias].every((f) => m.funcoes.includes(f)));
+  return mista ? { cargo: mista.cargo, mista: true } : null;
+}
+
+export function sugestoesDeContratacao(resumo: ReturnType<typeof resumoDeExtras>, periodo: Periodo) {
+  const semanas = periodo.semanas.length;
+  type Unidade = { pos: Posicao; familia: string; porDia: Map<number, number>; dias: number[] };
+
+  // 1) Para cada posição, os dias da semana em que o Extra se repete.
+  const unidades: Unidade[] = [];
+  for (const l of resumo.linhas) {
+    if (l.datasExtra.length === 0) continue;
+    const porDia = new Map<number, number>();
+    for (const d of l.datasExtra) porDia.set(diaSemana(d), (porDia.get(diaSemana(d)) ?? 0) + 1);
+    const dias = ORDEM_DIAS.filter((ds) => (porDia.get(ds) ?? 0) / semanas >= regraExtras.diaRecorrenteAPartirDe);
+    if (dias.length) unidades.push({ pos: l.posicao, familia: familiaDaPosicao(l.posicao), porDia, dias });
+  }
+
+  const sugestoes: SugestaoContratacao[] = [];
+  let livres = [...unidades];
+
+  function registrar(grupo: Unidade[]) {
+    const tipo = cargoDoGrupo(new Set(grupo.map((u) => u.familia)))!;
+    const dias: DiaDaSugestao[] = [];
+    for (const ds of ORDEM_DIAS) {
+      // Dia que duas posições disputam: fica com a que entrou para completar (bloco de dias contínuo).
+      const u = [...grupo].reverse().find((x) => x.dias.includes(ds));
+      if (u) dias.push({ ds, posicao: u.pos.nome, familia: u.familia });
+    }
+    // Escala 5x2: com 6 dias, a folga fica no dia de menor movimento (esse dia continua com Extra).
+    if (dias.length > 5) {
+      const folga = [...dias].sort(
+        (a, b) => (regrasDeFolga.custoDoDia[a.ds] ?? 9) - (regrasDeFolga.custoDoDia[b.ds] ?? 9),
+      )[0];
+      folga.folga = true;
+    }
+    const diariasNoMes = dias
+      .filter((d) => !d.folga)
+      .reduce((soma, d) => soma + (grupo.find((u) => u.pos.nome === d.posicao)!.porDia.get(d.ds) ?? 0), 0);
+    sugestoes.push({ ...tipo, dias, diariasNoMes });
+    livres = livres.filter((u) => !grupo.includes(u));
+  }
+
+  const compativeis = (grupo: Unidade[], v: Unidade) =>
+    cargoDoGrupo(new Set([...grupo.map((u) => u.familia), v.familia])) !== null;
+  // Quantas posições combinam com esta (as mais difíceis de encaixar escolhem primeiro).
+  const parceiros = (u: Unidade) => livres.filter((v) => v !== u && compativeis([u], v)).length;
+  const DIAS_DE_TRABALHO = 5; // escala 5x2
+
+  /** Completa o grupo com posições cujos dias faltam, até 5 dias de trabalho. */
+  function estender(grupo: Unidade[]): { grupo: Unidade[]; dias: Set<number> } {
+    const dias = new Set(grupo.flatMap((u) => u.dias));
+    while (dias.size < DIAS_DE_TRABALHO) {
+      let melhor: Unidade | null = null;
+      let melhorNovos = 0;
+      for (const v of livres) {
+        if (grupo.includes(v) || !compativeis(grupo, v)) continue;
+        const novos = v.dias.filter((d) => !dias.has(d)).length;
+        if (novos > melhorNovos || (novos === melhorNovos && novos > 0 && melhor && parceiros(v) < parceiros(melhor))) {
+          melhor = v;
+          melhorNovos = novos;
+        }
+      }
+      if (!melhor) break;
+      grupo.push(melhor);
+      melhor.dias.forEach((d) => dias.add(d));
+    }
+    return { grupo, dias };
+  }
+
+  // 2) Posições que sozinhas já pedem uma pessoa fixa (completadas até 5 dias, se der).
+  const sementes = livres.filter((u) => u.dias.length >= regraExtras.contratarAPartirDe).sort((a, b) => b.dias.length - a.dias.length);
+  for (const u of sementes) if (livres.includes(u)) registrar(estender([u]).grupo);
+
+  // 3) Juntar posições cujos dias se completam (mesma função ou função mista permitida).
+  for (;;) {
+    const ordem = [...livres].sort((a, b) => parceiros(a) - parceiros(b) || b.dias.length - a.dias.length);
+    let montou = false;
+    for (const u of ordem) {
+      const { grupo, dias } = estender([u]);
+      if (grupo.length > 1 && dias.size >= regraExtras.contratarAPartirDe) {
+        registrar(grupo);
+        montou = true;
+        break;
+      }
+    }
+    if (!montou) break;
+  }
+
+  const eliminadas = sugestoes.reduce((s, x) => s + x.diariasNoMes, 0);
+  return { sugestoes, diariasRestantes: Math.max(0, resumo.totalExtras - eliminadas) };
 }

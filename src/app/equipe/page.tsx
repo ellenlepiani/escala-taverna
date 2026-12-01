@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { supabase, variaveisConfiguradas } from "@/lib/supabase";
+import { EtiquetaAfastamento, PainelAfastamentos, resumoAfastamento } from "@/components/Afastamentos";
 import { CARGOS_POR_SETOR, posicoes, SETORES } from "@/config/restaurante";
+import { carregarFuncionarios } from "@/lib/dadosFolgas";
 import { FUNCOES_PADRAO, type Funcionario } from "@/lib/tipos";
 
 type Formulario = {
@@ -13,8 +15,6 @@ type Formulario = {
   setor: string;
   sexo: string;
   posicao_preferida: string;
-  situacao: string;
-  situacao_ate: string;
 };
 
 const FORMULARIO_VAZIO: Formulario = {
@@ -25,19 +25,17 @@ const FORMULARIO_VAZIO: Formulario = {
   setor: "",
   sexo: "",
   posicao_preferida: "",
-  situacao: "ativo",
-  situacao_ate: "",
 };
-
-const ROTULO_SITUACAO: Record<string, string> = { ativo: "Ativo", ferias: "Férias", licenca: "Licença" };
 
 const SEM_VARIAVEIS = "As variáveis do Supabase não foram configuradas. Veja a tela Início.";
 
-function buscarFuncionarios() {
-  return supabase()
-    .from("funcionarios")
-    .select("*")
-    .order("nome");
+/** Equipe com férias, licenças e ausências. */
+async function buscarFuncionarios(): Promise<{ data: Funcionario[] | null; error: Error | null }> {
+  try {
+    return { data: await carregarFuncionarios(), error: null };
+  } catch (e) {
+    return { data: null, error: e instanceof Error ? e : new Error(String(e)) };
+  }
 }
 
 export default function Equipe() {
@@ -48,6 +46,8 @@ export default function Equipe() {
   );
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [painelId, setPainelId] = useState<string | null>(null);
+  const painel = funcionarios.find((f) => f.id === painelId) ?? null;
 
   async function carregar() {
     const { data, error } = await buscarFuncionarios();
@@ -103,8 +103,6 @@ export default function Equipe() {
       setor: formulario.setor || null,
       sexo: formulario.sexo || null,
       posicao_preferida: formulario.posicao_preferida || null,
-      situacao: formulario.situacao,
-      situacao_ate: formulario.situacao === "ativo" ? null : formulario.situacao_ate || null,
     };
     const db = supabase().from("funcionarios");
     const { error } = formulario.id
@@ -231,32 +229,6 @@ export default function Equipe() {
               </select>
             </label>
           )}
-          <div>
-            <span className="mb-1 block font-medium">Situação</span>
-            <div className="grid grid-cols-3 gap-2">
-              {Object.entries(ROTULO_SITUACAO).map(([valor, rotulo]) => (
-                <button
-                  key={valor}
-                  type="button"
-                  className={formulario.situacao === valor ? "botao" : "botao-secundario"}
-                  onClick={() => setFormulario({ ...formulario, situacao: valor })}
-                >
-                  {rotulo}
-                </button>
-              ))}
-            </div>
-          </div>
-          {formulario.situacao !== "ativo" && (
-            <label className="block">
-              <span className="mb-1 block font-medium">Volta ao trabalho em</span>
-              <input
-                type="date"
-                className="campo"
-                value={formulario.situacao_ate}
-                onChange={(e) => setFormulario({ ...formulario, situacao_ate: e.target.value })}
-              />
-            </label>
-          )}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
               type="button"
@@ -298,11 +270,10 @@ export default function Equipe() {
                     setor: f.setor ?? "",
                     sexo: f.sexo ?? "",
                     posicao_preferida: f.posicao_preferida ?? "",
-                    situacao: f.situacao ?? "ativo",
-                    situacao_ate: f.situacao_ate ?? "",
                   })
                 }
                 aoAlternar={() => alternarAtivo(f)}
+                aoAfastamentos={() => setPainelId(f.id)}
               />
             ))}
           </ul>
@@ -327,6 +298,7 @@ export default function Equipe() {
           )}
         </>
       )}
+      {painel && <PainelAfastamentos funcionario={painel} aoMudou={carregar} aoFechar={() => setPainelId(null)} />}
     </div>
   );
 }
@@ -335,11 +307,14 @@ function CartaoFuncionario({
   funcionario: f,
   aoEditar,
   aoAlternar,
+  aoAfastamentos,
 }: {
   funcionario: Funcionario;
   aoEditar?: () => void;
   aoAlternar: () => void;
+  aoAfastamentos?: () => void;
 }) {
+  const fora = resumoAfastamento(f);
   return (
     <li className="cartao">
       <p className="text-lg font-semibold">{f.nome}</p>
@@ -348,10 +323,9 @@ function CartaoFuncionario({
         {f.sexo ? ` · ${f.sexo}` : ""}
         {f.posicao_preferida ? ` · prefere ${f.posicao_preferida}` : ""}
       </p>
-      {f.situacao && f.situacao !== "ativo" && (
-        <p className="mt-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800">
-          {ROTULO_SITUACAO[f.situacao]}
-          {f.situacao_ate ? ` · volta em ${f.situacao_ate.split("-").reverse().join("/")}` : ""}
+      {fora && (
+        <p className="mt-1">
+          <EtiquetaAfastamento tipo={fora.tipo} texto={fora.texto} />
         </p>
       )}
       {f.telefone && (
@@ -368,6 +342,11 @@ function CartaoFuncionario({
         <button className="botao-secundario" onClick={aoAlternar}>
           {f.ativo ? "Desativar" : "Reativar"}
         </button>
+        {aoAfastamentos && (
+          <button className="botao-secundario col-span-2" onClick={aoAfastamentos}>
+            Férias e ausências
+          </button>
+        )}
       </div>
     </li>
   );

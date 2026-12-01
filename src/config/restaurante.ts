@@ -11,7 +11,7 @@ export const SETORES: Setor[] = ["Salão", "Bar", "Cozinha"];
 export const noSetor = (s: string) => (s === "Cozinha" ? "na Cozinha" : `no ${s}`);
 
 export const CARGOS_POR_SETOR: Record<Setor, string[]> = {
-  Salão: ["Recepcionista", "Atendente", "Atendente líder", "Maitre", "Caixa", "Gerente"],
+  Salão: ["Recepcionista", "Atendente", "Atendente líder", "Atendente e recepcionista", "Maitre", "Caixa", "Gerente"],
   Bar: ["Chefe de bar", "Líder de bar", "Barman"],
   Cozinha: ["Chefe de cozinha", "Subchefe", "Cozinheiro líder", "Cozinheiro", "Cozinheira", "Auxiliar de cozinha"],
 };
@@ -38,6 +38,10 @@ export const regrasDeFolga = {
 
   domingosMulher: 2, // intercalados no mês
   domingosHomemMinimo: 1,
+
+  // Volta de férias: trabalha os primeiros domingos e folga no seguinte
+  // (3 trabalhados, folga no 4º), no mesmo mês ou no próximo.
+  domingosAposFerias: { domingosTrabalhados: 3, tipos: ["ferias"] as string[] },
 
   // Ninguém destes grupos pode folgar no mesmo dia que outro do mesmo grupo.
   naoFolgamNoMesmoDia: [
@@ -122,16 +126,18 @@ export type Posicao = {
   podeFecharEm?: number[];
 };
 
-const ATENDIMENTO = ["Atendente", "Atendente líder"];
+// "Atendente e recepcionista" = função mista: cobre atendimento e recepção.
+const ATENDIMENTO = ["Atendente", "Atendente líder", "Atendente e recepcionista"];
+const RECEPCAO = ["Recepcionista", "Atendente e recepcionista"];
 const BARMAN = ["Barman", "Chefe de bar", "Líder de bar"];
 
 export const posicoes: Posicao[] = [
   // ----- Salão -----
   { setor: "Salão", nome: "Caixa", dias: TER_A_DOM, cargos: ["Caixa", "Maitre"] },
   { setor: "Salão", nome: "Maitre", dias: TER_A_DOM, cargos: ["Maitre", "Gerente"] },
-  { setor: "Salão", nome: "Recepção - A", dias: TER_A_DOM, cargos: ["Recepcionista"] },
-  { setor: "Salão", nome: "Recepção - B", dias: TER_A_DOM, cargos: ["Recepcionista"] },
-  { setor: "Salão", nome: "Recepção - C", dias: SEX_A_DOM, cargos: ["Recepcionista"] },
+  { setor: "Salão", nome: "Recepção - A", dias: TER_A_DOM, cargos: RECEPCAO },
+  { setor: "Salão", nome: "Recepção - B", dias: TER_A_DOM, cargos: RECEPCAO },
+  { setor: "Salão", nome: "Recepção - C", dias: SEX_A_DOM, cargos: RECEPCAO },
   { setor: "Salão", nome: "Praça 20", dias: TER_A_DOM, cargos: ATENDIMENTO },
   { setor: "Salão", nome: "Praça 30 e 40 - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
   { setor: "Salão", nome: "Praça 50 - A", dias: TER_A_DOM, cargos: ATENDIMENTO },
@@ -220,4 +226,15 @@ export const extras = {
   contratarAPartirDe: 4, // 4 ou mais dias por semana: vale contratar alguém fixo
   recorrenteAPartirDe: 2, // 2 ou 3 dias por semana (ex.: todo fim de semana): freelancer fixo
   // Abaixo disso: Extra esporádico.
+
+  // Um dia da semana conta como "de Extra" numa posição se precisou de Extra
+  // nesse dia em pelo menos metade das semanas do mês.
+  diaRecorrenteAPartirDe: 0.5,
+
+  // Funções que uma mesma pessoa pode juntar para virar uma contratação
+  // (ex.: atendimento de terça a quinta + recepção de sexta a domingo).
+  funcoesMistas: [{ funcoes: ["Atendente", "Recepcionista"], cargo: "Atendente e recepcionista" }],
+  // Na cozinha, a família de cada posição para contratar.
+  familiaCozinha: { Pia: "Auxiliar de cozinha", Apoio: "Auxiliar de cozinha" } as Record<string, string>,
+  familiaCozinhaPadrao: "Cozinheiro",
 };

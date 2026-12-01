@@ -16,6 +16,7 @@ create table if not exists funcionarios (
   ativo boolean not null default true,
   setor text check (setor in ('Salão', 'Bar', 'Cozinha')),
   sexo text check (sexo in ('Homem', 'Mulher')),
+  -- situacao e situacao_ate: não são mais usadas (férias/licença/ausência ficam em afastamentos)
   situacao text not null default 'ativo' check (situacao in ('ativo', 'ferias', 'licenca')),
   situacao_ate date,
   posicao_preferida text,
@@ -52,6 +53,20 @@ create table if not exists folgas (
 );
 create index if not exists folgas_data_idx on folgas (data);
 
+-- Férias, licenças e ausências: vários períodos por pessoa
+create table if not exists afastamentos (
+  id uuid primary key default gen_random_uuid(),
+  funcionario_id uuid not null references funcionarios (id) on delete cascade,
+  tipo text not null check (tipo in ('ferias', 'licenca', 'ausencia')),
+  inicio date not null, -- primeiro dia fora
+  fim date not null,    -- último dia fora
+  observacao text,      -- ex.: Falta, Atestado
+  criado_em timestamptz not null default now(),
+  check (fim >= inicio)
+);
+create index if not exists afastamentos_funcionario_idx on afastamentos (funcionario_id);
+create index if not exists afastamentos_datas_idx on afastamentos (inicio, fim);
+
 -- Regras da casa: mínimo de pessoas por turno e função
 -- dia_semana: 0 = domingo ... 6 = sábado; null = vale para todos os dias
 create table if not exists regras (
@@ -78,6 +93,7 @@ alter table escalas enable row level security;
 alter table regras enable row level security;
 alter table configuracoes enable row level security;
 alter table folgas enable row level security;
+alter table afastamentos enable row level security;
 
 drop policy if exists "acesso aberto" on funcionarios;
 drop policy if exists "acesso aberto" on turnos;
@@ -85,6 +101,7 @@ drop policy if exists "acesso aberto" on escalas;
 drop policy if exists "acesso aberto" on regras;
 drop policy if exists "acesso aberto" on configuracoes;
 drop policy if exists "acesso aberto" on folgas;
+drop policy if exists "acesso aberto" on afastamentos;
 
 create policy "acesso aberto" on funcionarios for all using (true) with check (true);
 create policy "acesso aberto" on turnos for all using (true) with check (true);
@@ -92,6 +109,7 @@ create policy "acesso aberto" on escalas for all using (true) with check (true);
 create policy "acesso aberto" on regras for all using (true) with check (true);
 create policy "acesso aberto" on configuracoes for all using (true) with check (true);
 create policy "acesso aberto" on folgas for all using (true) with check (true);
+create policy "acesso aberto" on afastamentos for all using (true) with check (true);
 
 -- ---------------------------------------------------------------------
 -- Dados: a equipe, os turnos e as colunas novas da Taverna Medieval estão em

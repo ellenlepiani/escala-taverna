@@ -10,9 +10,28 @@ export type Funcionario = {
   // Colunas novas (supabase/dados-taverna.sql). Podem faltar se o SQL ainda não rodou.
   setor?: string | null; // "Salão", "Bar" ou "Cozinha"
   sexo?: string | null; // "Homem" ou "Mulher"
-  situacao?: string | null; // "ativo", "ferias" ou "licenca"
-  situacao_ate?: string | null; // data de retorno "2027-02-01"
+  situacao?: string | null; // antigo: não é mais usado (veja Afastamento)
+  situacao_ate?: string | null; // antigo: não é mais usado
   posicao_preferida?: string | null;
+  // Preenchido pelo sistema ao carregar (tabela afastamentos), não é coluna.
+  afastamentos?: Afastamento[];
+};
+
+export type TipoAfastamento = "ferias" | "licenca" | "ausencia";
+
+export const ROTULO_AFASTAMENTO: Record<TipoAfastamento, string> = {
+  ferias: "Férias",
+  licenca: "Licença",
+  ausencia: "Ausência",
+};
+
+export type Afastamento = {
+  id: string;
+  funcionario_id: string;
+  tipo: TipoAfastamento;
+  inicio: string; // primeiro dia fora "2027-01-05"
+  fim: string; // último dia fora "2027-01-20"
+  observacao: string | null; // ex.: Falta, Atestado
 };
 
 export type Folga = {

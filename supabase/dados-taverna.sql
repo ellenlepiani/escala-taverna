@@ -38,7 +38,27 @@ alter table folgas enable row level security;
 drop policy if exists "acesso aberto" on folgas;
 create policy "acesso aberto" on folgas for all using (true) with check (true);
 
+-- 2b. Tabela nova: afastamentos (férias, licença, ausência)
+-- Férias, licenças e ausências: vários períodos por pessoa
+create table if not exists afastamentos (
+  id uuid primary key default gen_random_uuid(),
+  funcionario_id uuid not null references funcionarios (id) on delete cascade,
+  tipo text not null check (tipo in ('ferias', 'licenca', 'ausencia')),
+  inicio date not null, -- primeiro dia fora
+  fim date not null,    -- último dia fora
+  observacao text,      -- ex.: Falta, Atestado
+  criado_em timestamptz not null default now(),
+  check (fim >= inicio)
+);
+create index if not exists afastamentos_funcionario_idx on afastamentos (funcionario_id);
+create index if not exists afastamentos_datas_idx on afastamentos (inicio, fim);
+
+alter table afastamentos enable row level security;
+drop policy if exists "acesso aberto" on afastamentos;
+create policy "acesso aberto" on afastamentos for all using (true) with check (true);
+
 -- 3. Apaga os dados antigos -----------------------------------------------
+delete from afastamentos;
 delete from folgas;
 delete from escalas;
 delete from funcionarios;
@@ -87,7 +107,12 @@ insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao
   ('Victor Alexandre',   'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Felipe Ramos',       'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Alex Alves',         'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
-  ('Maria Débora',       'Subchefe',            'Cozinha', 'Mulher', null, 'licenca', '2027-02-01');
+  ('Maria Débora',       'Subchefe',            'Cozinha', 'Mulher', null, 'ativo',   null);
+
+-- 6. Afastamentos -----------------------------------------------------------
+insert into afastamentos (funcionario_id, tipo, inicio, fim, observacao)
+select id, 'licenca', '2026-11-30', '2027-01-31', 'Licença maternidade'
+from funcionarios where nome = 'Maria Débora';
 
 -- As folgas e as escalas são montadas pelo botão "Gerar folgas do mês",
 -- na tela Folgas do mês.
