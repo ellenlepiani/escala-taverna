@@ -60,12 +60,18 @@ export const regrasDeFolga = {
   // (domingo + segunda seguidos).
   dobradinhaHomens: { dia: 2, porMes: 1 },
 
-  domingosMulher: 2, // intercalados no mês
-  domingosHomemMinimo: 1,
-
-  // Volta de férias: trabalha os primeiros domingos e folga no seguinte
-  // (3 trabalhados, folga no 4º), no mesmo mês ou no próximo.
-  domingosAposFerias: { domingosTrabalhados: 3, tipos: ["ferias"] as string[] },
+  // Domingos (lei: CLT art. 386, Lei 10.101/2000 art. 6º e Portaria MTE 2.041/2026).
+  // Valem em sequência, emendando um mês no outro:
+  // - homens: no máximo 2 domingos trabalhados seguidos (folga pelo menos a cada 3 semanas);
+  // - mulheres: domingo sim, domingo não (trabalhou um, folga o seguinte; folgou, trabalha o seguinte).
+  // Domingo de férias, licença ou ausência conta como descanso e zera a sequência
+  // (na volta de férias: homem folga no 3º domingo, mulher no 2º).
+  domingos: {
+    valemAPartirDe: "2026-12-28", // escala de janeiro/2027 (dezembro seguiu a planilha do evento)
+    historicoDesde: "2026-11-30", // antes disso o sistema não tem registro de folgas
+    homensMaxTrabalhadosSeguidos: 2,
+    mulheresDomingoSimDomingoNao: true,
+  },
 
   // Ninguém destes grupos pode folgar no mesmo dia que outro do mesmo grupo.
   naoFolgamNoMesmoDia: [
@@ -88,7 +94,7 @@ export const regrasDeFolga = {
     { nomes: ["Douglas Martins", "Victor Alexandre"], motivo: "Douglas Martins não folga junto com o Victor" },
     { nomes: ["Douglas Martins", "Roselia Araujo"], motivo: "Douglas Martins não folga junto com a Rosélia" },
     { nomes: ["Allan Castro", "Victor Alexandre"], motivo: "Allan não folga junto com o Victor" },
-    { nomes: ["Beatriz dos Santos", "Camila Tavares"], motivo: "Beatriz não folga junto com a Camila" },
+    { nomes: ["Beatriz dos Santos", "Camilla Tavares"], motivo: "Beatriz não folga junto com a Camilla" },
   ] as GrupoDeFolga[],
 
   // Ninguém destes grupos folga no mesmo domingo.
@@ -148,6 +154,11 @@ export const regrasDeFolga = {
       datas: ["2026-12-13"],
       nomes: ["Allan Castro", "Victor Alexandre"],
       motivo: "evento de dezembro (Allan e Victor folgam juntos; Douglas Martins e Alex cobrem a chapa)",
+    },
+    {
+      datas: ["2026-12-27"],
+      nomes: ["Geovane", "Fabíola Alves"],
+      motivo: "evento de dezembro (Geovane folga no dia 27, junto com a Fabíola)",
     },
   ] as { datas: string[]; nomes: string[]; motivo: string }[],
 };
@@ -230,7 +241,7 @@ export const posicoes: Posicao[] = [
 // ---------------------------------------------------------------------------
 export const cozinha = {
   // Quem faz produção de manhã, de terça a sexta.
-  producao: ["Douglas Martins", "Juliana de Sousa", "Bruno Chiarini", "Beatriz dos Santos", "Roselia Araujo", "Camila Tavares"],
+  producao: ["Douglas Martins", "Juliana de Sousa", "Bruno Chiarini", "Beatriz dos Santos", "Roselia Araujo", "Camilla Tavares"],
   diasDeProducao: [2, 3, 4, 5],
   // Na sexta, estes saem da produção e trabalham na operação da noite.
   noiteNaSexta: ["Juliana de Sousa"],
@@ -242,12 +253,11 @@ export const cozinha = {
   habilidades: {
     "Douglas Martins": { semana: [], fimDeSemana: ["Chapa"] },
     "Juliana de Sousa": { semana: [], fimDeSemana: ["Montagem"] },
-    "Camila Tavares": { semana: [], fimDeSemana: ["Fritadeira"] },
+    "Camilla Tavares": { semana: [], fimDeSemana: ["Fritadeira"] },
     "Bruno Chiarini": { semana: [], fimDeSemana: ["Fritadeira"] },
     "Beatriz dos Santos": { semana: [], fimDeSemana: ["Fritadeira", "Sobremesa"] },
     "Roselia Araujo": { semana: [], fimDeSemana: ["Apoio"] },
     "Ana Claudia": { semana: ["Montagem"], fimDeSemana: ["Montagem"] },
-    "Mateus Santos": { semana: ["Chapa"], fimDeSemana: ["Chapa"] },
     "Allan Castro": { semana: ["Chapa"], fimDeSemana: ["Chapa@Térreo"] },
     "Victor Alexandre": { semana: ["Fritadeira", "Montagem"], fimDeSemana: ["Chapa@Superior", "Montagem"] },
     "Felipe Ramos": { semana: ["Sobremesa", "Fritadeira"], fimDeSemana: ["Sobremesa", "Fritadeira"] },
@@ -289,17 +299,20 @@ export const apoioEmOutraFuncao: {
   },
 ];
 
-// Restrições de posição por pessoa (ex.: gestantes). Só podem ocupar estas posições.
-export const restricoesDePosicao: { nome: string; posicoes: string[]; motivo: string }[] = [
+// Posições por pessoa (ex.: gestantes). Com "obrigatoria: false", é preferência:
+// a pessoa vai primeiro para estas posições e só ocupa outra se não houver alternativa.
+export const restricoesDePosicao: { nome: string; posicoes: string[]; obrigatoria: boolean; motivo: string }[] = [
   {
     nome: "Bruna Melo",
     posicoes: ["Praça 20", "Bruxa", "Reposição"],
-    motivo: "Gestante (previsão de parto em março): só Praça 20, Bruxa ou Reposição de talheres",
+    obrigatoria: false,
+    motivo: "Gestante (previsão de parto em março): prioritariamente Praça 20, Bruxa ou Reposição de talheres",
   },
   {
     nome: "Bianca Santos",
     posicoes: ["Praça 20", "Bruxa", "Reposição"],
-    motivo: "Gestante (previsão de parto em março): só Praça 20, Bruxa ou Reposição de talheres",
+    obrigatoria: false,
+    motivo: "Gestante (previsão de parto em março): prioritariamente Praça 20, Bruxa ou Reposição de talheres",
   },
 ];
 

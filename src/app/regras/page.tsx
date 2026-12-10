@@ -158,15 +158,21 @@ export default function Regras() {
       <Secao titulo="Domingos" aberta>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <b>Mulheres</b>: folgam <b>{regrasDeFolga.domingosMulher} domingos</b> por mês, intercalados (nunca dois seguidos).
+            <b>Homens</b>: no máximo <b>{regrasDeFolga.domingos.homensMaxTrabalhadosSeguidos} domingos trabalhados seguidos</b>;
+            o seguinte é folga (folga no domingo pelo menos a cada 3 semanas — Lei 10.101/2000 e Portaria MTE 2.041/2026).
           </li>
           <li>
-            <b>Homens</b>: folgam pelo menos <b>{regrasDeFolga.domingosHomemMinimo} domingo</b> por mês.
+            <b>Mulheres</b>: <b>domingo sim, domingo não</b>. Trabalhou um domingo, folga o seguinte; folgou, trabalha o
+            seguinte (CLT art. 386).
+          </li>
+          <li>Vale em sequência, emendando um mês no outro (o sistema olha os domingos do mês anterior).</li>
+          <li>
+            Domingo de férias, licença ou ausência conta como descanso e zera a sequência. Na volta de férias: homem folga no
+            3º domingo, mulher no 2º.
           </li>
           <li>
-            <b>Volta de férias</b>: trabalha os <b>{regrasDeFolga.domingosAposFerias.domingosTrabalhados} primeiros domingos</b>{" "}
-            depois da volta e folga no <b>{regrasDeFolga.domingosAposFerias.domingosTrabalhados + 1}º</b>, no mesmo mês ou no
-            próximo. Depois disso, a regra normal volta a valer.
+            Valem a partir da escala que começa em {dataBr(regrasDeFolga.domingos.valemAPartirDe)}. Dezembro/2026 seguiu a
+            planilha combinada do evento.
           </li>
         </ul>
       </Secao>
@@ -454,24 +460,18 @@ export default function Regras() {
         </div>
       </Secao>
 
-      <Secao titulo="Pontos legais em análise (ainda não aplicados no sistema)">
+      <Secao titulo="Pontos legais resolvidos">
         <ul className="list-disc space-y-2 pl-5 text-sm">
           <li>
-            <b>Domingos das mulheres</b>: a lei pede revezamento quinzenal (CLT art. 386; Portaria MTE 2.041/2026). Na prática,
-            nunca dois domingos seguidos trabalhados, o que pode dar 3 folgas em meses com 5 domingos. A CCT do SINTHORESP não
-            trata do assunto, então vale a lei.
+            <b>Domingos</b>: regras da lei aplicadas (veja “Domingos”). A CCT do SINTHORESP não trata do assunto, então vale a lei.
           </li>
           <li>
-            <b>Domingos dos homens</b>: no comércio, folga no domingo pelo menos a cada 3 semanas (Lei 10.101/2000; Portaria
-            MTE 2.041/2026). Nas demais atividades, a cada 4 semanas. Restaurantes aparecem como comércio na Portaria 671/2021.
+            <b>Descanso de 35h após a folga</b> (24h + 11h, Súmula 110 do TST): a produção da cozinha entra às 11h na terça.
+            Quem sai à meia-noite de domingo descansa exatamente 35h.
           </li>
           <li>
-            <b>Volta de férias</b>: a regra da casa (3 domingos trabalhados e folga no 4º) passa do limite acima para homens e
-            mulheres.
-          </li>
-          <li>
-            <b>Descanso de 35h após a folga</b> (24h + 11h, Súmula 110 do TST): quem sai à meia-noite de domingo e entra às
-            9h20 de terça descansa 33h20; as 1h40 que faltam são pagas como hora extra.
+            <b>Dias acima de 8h</b> (sábado e domingo): dependem de acordo de compensação. Hoje existe acordo individual (da escala
+            6x1); o recomendado pelo SINTHORESP é termo aditivo à convenção ou acordo coletivo com o sindicato.
           </li>
         </ul>
       </Secao>

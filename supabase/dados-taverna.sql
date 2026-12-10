@@ -81,7 +81,7 @@ insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao
   ('Carlos Sandes',      'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Guilherme Aguiar',   'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Bianca Santos',      'Líder de praça',  'Salão', 'Mulher', 'Praça 20',           'ativo', null),
-  ('Maxwel',             'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
+  ('Maxwell',            'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('José Lucas',         'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Hernane Sobrinho',   'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Marcelo Trevenzoli', 'Líder de praça',  'Salão', 'Homem',  'Boqueta Térreo - A', 'ativo', null),
@@ -100,12 +100,11 @@ insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao
   -- Cozinha
   ('Douglas Martins',    'Cozinheiro líder',    'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Juliana de Sousa',   'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
-  ('Camila Tavares',     'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
+  ('Camilla Tavares',    'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
   ('Bruno Chiarini',     'Auxiliar de cozinha', 'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Beatriz dos Santos', 'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
   ('Roselia Araujo',     'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
   ('Ana Claudia',        'Cozinheira',          'Cozinha', 'Mulher', null, 'ativo',   null),
-  ('Mateus Santos',      'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Allan Castro',       'Auxiliar de cozinha', 'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Victor Alexandre',   'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Felipe Ramos',       'Auxiliar de cozinha', 'Cozinha', 'Homem',  null, 'ativo',   null),
@@ -135,10 +134,10 @@ from funcionarios where nome = 'Maria Débora';
 update funcionarios set modelo_horario = 'bar-producao' where nome = 'Marcelo Silva';
 update funcionarios set modelo_horario = 'cozinha-rose' where nome = 'Roselia Araujo';
 update funcionarios set modelo_horario = 'cozinha-prod-noite' where nome = 'Juliana de Sousa';
-update funcionarios set modelo_horario = 'cozinha-prod-1' where nome in ('Douglas Martins', 'Beatriz dos Santos');
-update funcionarios set modelo_horario = 'cozinha-prod-2' where nome in ('Camila Tavares', 'Bruno Chiarini');
+update funcionarios set modelo_horario = 'cozinha-prod-1'
+where nome in ('Douglas Martins', 'Beatriz dos Santos', 'Camilla Tavares', 'Bruno Chiarini');
 update funcionarios set modelo_horario = 'cozinha-noite'
-where nome in ('Ana Claudia', 'Mateus Santos', 'Allan Castro', 'Victor Alexandre', 'Felipe Ramos', 'Alex Alves');
+where nome in ('Ana Claudia', 'Allan Castro', 'Victor Alexandre', 'Felipe Ramos', 'Alex Alves');
 update funcionarios set modelo_horario = 'salao-bar' where setor in ('Salão', 'Bar') and modelo_horario is null;
 update funcionarios set modelo_horario = 'adm-rh' where nome = 'Érika Gomes';
 update funcionarios set modelo_horario = 'adm-paty' where nome = 'Patricia Rodrigues';

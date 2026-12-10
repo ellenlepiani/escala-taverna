@@ -124,44 +124,30 @@ export function semanaLivre(f: Funcionario, segunda: string): boolean {
   return f.ativo && [1, 2, 3, 4, 5, 6].every((k) => !emFeriasOuLicenca(f, somarDias(segunda, k)));
 }
 
+export type SituacaoDoDomingo = "folga" | "trabalho" | "descanso" | "desconhecido";
+
 /**
- * Volta de férias: os primeiros domingos depois da volta são trabalhados e o
- * seguinte é folga (ex.: trabalha 3, folga no 4º), no mesmo mês ou no próximo.
- * Devolve null se a regra não afeta este período.
+ * O que a pessoa fez num domingo: folga, trabalho, descanso (férias, licença ou
+ * ausência, que zera a sequência) ou desconhecido (antes do histórico do sistema).
  */
-export function domingosAposFerias(
+export function situacaoDoDomingo(f: Funcionario, domingo: string, temFolga: boolean): SituacaoDoDomingo {
+  if (domingo < regrasDeFolga.domingos.historicoDesde) return "desconhecido";
+  if (afastadoEm(f, domingo)) return "descanso";
+  return temFolga ? "folga" : "trabalho";
+}
+
+/** Quantos domingos seguidos a pessoa trabalhou antes deste (para a regra dos homens). */
+export function domingosTrabalhadosAntes(
   f: Funcionario,
-  periodo: Periodo,
-): { volta: string; bloqueados: string[]; obrigatorios: string[] } | null {
-  const regra = regrasDeFolga.domingosAposFerias;
-  const voltas = (f.afastamentos ?? [])
-    .filter((a) => regra.tipos.includes(a.tipo))
-    .map((a) => somarDias(a.fim, 1))
-    .sort();
-  if (voltas.length === 0) return null;
-  const domingos = periodo.semanas.map((s) => somarDias(s, 6));
-  const bloqueados: string[] = [];
-  const obrigatorios: string[] = [];
-  let voltaUsada = "";
-  let afeta = false;
-  for (const domingo of domingos) {
-    const volta = [...voltas].reverse().find((v) => v <= domingo);
-    if (!volta) continue;
-    const primeiroDomingo = somarDias(volta, (7 - diaSemana(volta)) % 7);
-    const n = Math.round((paraData(domingo).getTime() - paraData(primeiroDomingo).getTime()) / (7 * 864e5)) + 1;
-    if (n <= regra.domingosTrabalhados) {
-      bloqueados.push(domingo);
-      afeta = true;
-      voltaUsada = volta;
-    } else if (n === regra.domingosTrabalhados + 1) {
-      obrigatorios.push(domingo);
-      afeta = true;
-      voltaUsada = volta;
-    } else if (afeta && f.sexo === "Mulher" && n === regra.domingosTrabalhados + 3) {
-      obrigatorios.push(domingo); // mulheres: o próximo, intercalado, no mesmo mês
-    }
+  domingo: string,
+  temFolga: (d: string) => boolean,
+): number {
+  let n = 0;
+  for (let d = somarDias(domingo, -7); n < 12; d = somarDias(d, -7)) {
+    if (situacaoDoDomingo(f, d, temFolga(d)) !== "trabalho") break;
+    n++;
   }
-  return afeta ? { volta: voltaUsada, bloqueados, obrigatorios } : null;
+  return n;
 }
 
 export function mesmoNome(a: string, b: string) {
@@ -339,59 +325,77 @@ export function gerarFolgas(
         jaMarcadas.add(`${p.id}|${data}`);
       }
 
-  // Volta de férias: domingos bloqueados e o domingo obrigatório de cada um.
-  const posFerias = new Map(pessoas.map((p) => [p.id, domingosAposFerias(p, periodo)]));
-
-  // 1) Domingos do mês: mulheres 2 intercalados, homens 1.
-  for (const p of ordem) {
-    const pf = posFerias.get(p.id);
-    if (pf) {
-      // Voltou de férias: só o(s) domingo(s) obrigatório(s) neste mês.
-      for (const d of pf.obrigatorios) {
-        if (d < aPartirDe) continue;
-        const seg = semanaDe(d);
-        if (semanaLivre(p, seg) && !ausenteEm(p, d) && !folgasDaPessoaNaSemana.has(`${p.id}|${seg}`)) marcar(p, d, seg);
-      }
-      continue;
-    }
-    const jaTem = periodo.semanas
-      .map((s, i) => (existentes.has(`${p.id}|${somarDias(s, 6)}`) ? i : -1))
-      .filter((i) => i >= 0);
-    const precisa = p.sexo === "Mulher" ? regrasDeFolga.domingosMulher : regrasDeFolga.domingosHomemMinimo;
-    if (jaTem.length >= precisa) continue;
-    const semanasOk = periodo.semanas
-      .map((s, i) => ({ s, i }))
-      .filter(({ s }) => semanaLivre(p, s) && !ausenteEm(p, somarDias(s, 6)) && somarDias(s, 6) >= aPartirDe)
-      .filter(({ s }) => !folgasDaPessoaNaSemana.has(`${p.id}|${s}`)) // semana ainda sem folga
-      .filter(({ i }) => jaTem.every((j) => Math.abs(i - j) >= 2)); // intercalado com o que já tem
-    if (semanasOk.length === 0) continue;
-    const opcoes: number[][] = [];
-    if (p.sexo === "Mulher" && jaTem.length === 0 && semanasOk.length >= 2) {
-      for (const a of semanasOk)
-        for (const b of semanasOk) if (b.i - a.i >= 2) opcoes.push([a.i, b.i]);
-    }
-    if (opcoes.length === 0) {
-      for (const a of semanasOk) opcoes.push([a.i]); // homens (ou o 2º domingo delas): 1 domingo
-    }
-    let melhor = opcoes[0];
-    let melhorCusto = Infinity;
-    for (const op of opcoes) {
-      let custo = 0;
-      for (const i of op) {
-        custo += conflitos(p, domingos[i], periodo.semanas[i]) * 1000;
-        custo += carga.get(grupo(p, domingos[i])) ?? 0;
-      }
-      if (custo < melhorCusto) {
-        melhorCusto = custo;
-        melhor = op;
+  // 1) Domingos (lei), em sequência com o mês anterior:
+  //    homens folgam depois de 2 domingos trabalhados seguidos; mulheres, domingo sim, domingo não.
+  const regraDom = regrasDeFolga.domingos;
+  const folgaEm = (p: Funcionario, d: string) =>
+    d < periodo.inicio ? existentes.has(`${p.id}|${d}`) && !emFeriasOuLicenca(p, d) : !!porData.get(d)?.has(p.id);
+  const situacao = (p: Funcionario, d: string) => situacaoDoDomingo(p, d, folgaEm(p, d));
+  const dmCurto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  for (const [i, d] of domingos.entries()) {
+    if (d < regraDom.valemAPartirDe || d < aPartirDe) continue;
+    const seg = periodo.semanas[i];
+    const anterior = somarDias(d, -7);
+    const obrigados: Funcionario[] = [];
+    const opcionais: Funcionario[] = []; // podem folgar já (equilibra os domingos)
+    const trabalhamHoje: Funcionario[] = [];
+    for (const p of ordem) {
+      if (!semanaLivre(p, seg) || afastadoEm(p, d) || folgaEm(p, d)) continue;
+      if (p.sexo === "Mulher" && regraDom.mulheresDomingoSimDomingoNao) {
+        const antes = situacao(p, anterior);
+        if (antes === "trabalho") obrigados.push(p);
+        else if (antes === "desconhecido") opcionais.push(p);
+        else trabalhamHoje.push(p); // folgou (ou estava fora) no domingo anterior: trabalha este
+      } else {
+        const antes = domingosTrabalhadosAntes(p, d, (x) => folgaEm(p, x));
+        if (antes >= regraDom.homensMaxTrabalhadosSeguidos) obrigados.push(p);
+        else if (antes === regraDom.homensMaxTrabalhadosSeguidos - 1) opcionais.push(p);
       }
     }
-    if (melhorCusto >= 1000) {
-      // Não força um domingo que quebra regra: a folga da semana vai para outro dia.
-      avisos.push(`${p.nome}: ficou sem domingo de folga neste mês para não quebrar uma regra.`);
-      continue;
+    for (const p of obrigados) {
+      if (folgasDaPessoaNaSemana.has(`${p.id}|${seg}`)) {
+        avisos.push(`${p.nome}: precisa folgar no domingo ${dmCurto(d)} (lei), mas a semana já tem outra folga marcada.`);
+        continue;
+      }
+      if (conflitos(p, d, seg) > 0)
+        avisos.push(`${p.nome}: a folga no domingo ${dmCurto(d)} é obrigatória pela lei, mesmo batendo com uma regra da casa.`);
+      marcar(p, d, seg);
     }
-    for (const i of melhor) marcar(p, domingos[i], periodo.semanas[i]);
+    // Antecipa a folga de quem bateria com outra pessoa do mesmo grupo no próximo domingo
+    // (ex.: dois chapas obrigados no mesmo domingo): um deles folga já, se não bater com ninguém hoje.
+    const obrigadosNoProximo = new Set([
+      ...opcionais.map((p) => p.id),
+      ...trabalhamHoje.filter((p) => p.sexo === "Mulher").map((p) => p.id),
+    ]);
+    for (const g of [...regras.mesmoDia, ...regras.mesmoDomingo]) {
+      let juntos = [...g.ids].filter((id) => obrigadosNoProximo.has(id)).length;
+      if (juntos < 2) continue;
+      for (const p of opcionais) {
+        if (juntos <= 1) break;
+        if (!g.ids.has(p.id) || folgasDaPessoaNaSemana.has(`${p.id}|${seg}`) || conflitos(p, d, seg) > 0) continue;
+        marcar(p, d, seg);
+        obrigadosNoProximo.delete(p.id);
+        juntos--;
+      }
+    }
+    // Equilíbrio: quem ficaria obrigado no próximo domingo pode folgar já, se este estiver mais vazio.
+    const setores = new Set(opcionais.map((p) => setorDe(p)));
+    for (const setor of setores) {
+      const doSetor = (lista: Funcionario[]) => lista.filter((p) => setorDe(p) === setor);
+      const agora = doSetor(obrigados).length;
+      const candidatos = doSetor(opcionais).sort(
+        (a, b) =>
+          regras.mesmoDomingo.filter((g) => g.ids.has(b.id)).length - regras.mesmoDomingo.filter((g) => g.ids.has(a.id)).length,
+      );
+      const proximo = candidatos.length + doSetor(trabalhamHoje).filter((p) => p.sexo === "Mulher").length;
+      let marcados = agora + candidatos.filter((p) => folgaEm(p, d)).length;
+      for (const p of candidatos) {
+        if (marcados >= Math.ceil((agora + proximo) / 2)) break;
+        if (folgasDaPessoaNaSemana.has(`${p.id}|${seg}`) || conflitos(p, d, seg) > 0) continue;
+        marcar(p, d, seg);
+        marcados++;
+      }
+    }
   }
 
   // Dobradinha dos homens: folgas na terça (segunda + terça seguidas) já marcadas no período.
@@ -405,15 +409,14 @@ export function gerarFolgas(
     for (const p of ordem) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige folga
       if (folgasDaPessoaNaSemana.has(`${p.id}|${segunda}`)) continue;
-      const pf = posFerias.get(p.id);
       let melhorData = "";
       let melhorCusto = Infinity;
       for (let k = 1; k <= 6; k++) {
         const data = somarDias(segunda, k);
         if (data < aPartirDe) continue; // dia que já passou
         const ds = diaSemana(data);
-        if (ds === 0 && p.sexo === "Mulher") continue; // mulheres: só os 2 domingos
-        if (ds === 0 && pf) continue; // voltou de férias: domingos seguem a regra da volta
+        // Mulheres: o domingo segue o "domingo sim, domingo não" (passo 1), nunca entra aqui.
+        if (ds === 0 && p.sexo === "Mulher") continue;
         if (ausenteEm(p, data)) continue; // não gasta a folga num dia de ausência
         if (regras.proibidos.get(p.id)?.dias.includes(ds)) continue;
         let custo = custoDaFolga(data) * 10;
@@ -510,61 +513,57 @@ export function conferirFolgas(
         });
       }
     }
-    // Domingos após a volta das férias
-    const pf = domingosAposFerias(p, periodo);
-    if (pf) {
-      const n = regrasDeFolga.domingosAposFerias.domingosTrabalhados;
-      for (const d of pf.bloqueados)
-        if (tem(p.id, d))
+    // Domingos (lei), em sequência com o mês anterior
+    const regraDom = regrasDeFolga.domingos;
+    const temFolga = (d: string) => tem(p.id, d);
+    for (const segunda of periodo.semanas) {
+      const d = somarDias(segunda, 6);
+      if (d < regraDom.valemAPartirDe) continue;
+      const hoje = situacaoDoDomingo(p, d, temFolga(d));
+      const anterior = somarDias(d, -7);
+      const antes = situacaoDoDomingo(p, anterior, temFolga(anterior));
+      if (p.sexo === "Mulher" && regraDom.mulheresDomingoSimDomingoNao) {
+        if (hoje === "trabalho" && antes === "trabalho")
           avisos.push({
-            nivel: "atencao",
-            mensagem: `${p.nome} voltou de férias em ${dm(pf.volta)}: trabalha os ${n} primeiros domingos (folga em ${dm(d)} não deveria acontecer).`,
+            nivel: "erro",
+            mensagem: `${p.nome} trabalha dois domingos seguidos (${dm(anterior)} e ${dm(d)}). Mulheres: domingo sim, domingo não (CLT art. 386).`,
             celulas: [`${p.id}|${d}`],
             setores: [p.setor ?? ""],
           });
-      for (const d of pf.obrigatorios)
-        if (!tem(p.id, d) && !afastadoEm(p, d))
+        if (hoje === "folga" && antes === "folga")
           avisos.push({
             nivel: "atencao",
-            mensagem: `${p.nome} voltou de férias em ${dm(pf.volta)}: deve folgar no domingo ${dm(d)} (${n + 1}º domingo depois da volta).`,
-            celulas: [],
+            mensagem: `${p.nome} folga dois domingos seguidos (${dm(anterior)} e ${dm(d)}); a regra é domingo sim, domingo não.`,
+            celulas: [`${p.id}|${d}`],
             setores: [p.setor ?? ""],
           });
-      continue; // a cota normal de domingos não vale no mês da volta
-    }
-    // Domingos do mês
-    const semanasAtivas = periodo.semanas.filter((s) => semanaLivre(p, s));
-    if (semanasAtivas.length === periodo.semanas.length) {
-      const idx = periodo.semanas
-        .map((s, i) => (tem(p.id, somarDias(s, 6)) ? i : -1))
-        .filter((i) => i >= 0);
-      const celulas = idx.map((i) => `${p.id}|${somarDias(periodo.semanas[i], 6)}`);
-      if (p.sexo === "Mulher") {
-        if (idx.length !== regrasDeFolga.domingosMulher) {
-          avisos.push({
-            nivel: "atencao",
-            mensagem: `${p.nome} folga ${idx.length} domingo(s) no mês; mulheres folgam ${regrasDeFolga.domingosMulher}, intercalados.`,
-            celulas,
-            setores: [p.setor ?? ""],
-          });
-        } else if (idx[1] - idx[0] < 2) {
-          avisos.push({
-            nivel: "atencao",
-            mensagem: `${p.nome} folga em domingos seguidos; o certo é intercalar.`,
-            celulas,
-            setores: [p.setor ?? ""],
-          });
-        }
-      } else if (idx.length < regrasDeFolga.domingosHomemMinimo) {
+      } else if (
+        hoje === "trabalho" &&
+        domingosTrabalhadosAntes(p, d, temFolga) >= regraDom.homensMaxTrabalhadosSeguidos
+      ) {
         avisos.push({
-          nivel: "atencao",
-          mensagem: `${p.nome} não folga nenhum domingo no mês (mínimo ${regrasDeFolga.domingosHomemMinimo}).`,
-          celulas: [],
+          nivel: "erro",
+          mensagem: `${p.nome} trabalha o ${regraDom.homensMaxTrabalhadosSeguidos + 1}º domingo seguido em ${dm(d)}. Pela lei, a folga cai no domingo pelo menos a cada 3 semanas.`,
+          celulas: [`${p.id}|${d}`],
           setores: [p.setor ?? ""],
         });
       }
     }
   }
+
+  // Folga de domingo que a lei obriga (homem com 2 domingos trabalhados antes; mulher que trabalhou o anterior).
+  const obrigadoNoDomingo = (id: string, d: string) => {
+    const p = porId.get(id);
+    if (!p || diaSemana(d) !== 0 || d < regrasDeFolga.domingos.valemAPartirDe) return false;
+    const temFolga = (x: string) => tem(id, x);
+    if (p.sexo === "Mulher" && regrasDeFolga.domingos.mulheresDomingoSimDomingoNao)
+      return situacaoDoDomingo(p, somarDias(d, -7), temFolga(somarDias(d, -7))) === "trabalho";
+    return domingosTrabalhadosAntes(p, d, temFolga) >= regrasDeFolga.domingos.homensMaxTrabalhadosSeguidos;
+  };
+  const nivelDoConflito = (ids: string[], d: string): Aviso["nivel"] =>
+    ids.every((id) => obrigadoNoDomingo(id, d)) ? "atencao" : "erro";
+  const notaLei = (ids: string[], d: string) =>
+    nivelDoConflito(ids, d) === "atencao" ? " Inevitável: a lei obriga a folga de todos neste domingo." : "";
 
   for (const data of periodo.dias) {
     const ds = diaSemana(data);
@@ -574,8 +573,8 @@ export function conferirFolgas(
       const ids = [...g.ids].filter((id) => tem(id, data));
       if (ids.length > 1) {
         avisos.push({
-          nivel: "erro",
-          mensagem: `${dm(data)}: ${ids.map(nome).join(" e ")} de folga juntos. ${g.motivo}.`,
+          nivel: nivelDoConflito(ids, data),
+          mensagem: `${dm(data)}: ${ids.map(nome).join(" e ")} de folga juntos. ${g.motivo}.${notaLei(ids, data)}`,
           celulas: ids.map((id) => `${id}|${data}`),
           setores: ids.map(setor),
         });
@@ -587,8 +586,8 @@ export function conferirFolgas(
         const ids = [...g.ids].filter((id) => tem(id, data));
         if (ids.length > 1) {
           avisos.push({
-            nivel: "erro",
-            mensagem: `${dm(data)}: ${ids.map(nome).join(" e ")} de folga no mesmo domingo. ${g.motivo}.`,
+            nivel: nivelDoConflito(ids, data),
+            mensagem: `${dm(data)}: ${ids.map(nome).join(" e ")} de folga no mesmo domingo. ${g.motivo}.${notaLei(ids, data)}`,
             celulas: ids.map((id) => `${id}|${data}`),
             setores: ids.map(setor),
           });

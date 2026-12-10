@@ -52,7 +52,8 @@ export default function FolgasDoMes() {
   useEffect(() => {
     if (!variaveisConfiguradas()) return;
     let valido = true;
-    Promise.all([carregarFuncionarios(), carregarFolgas(periodo.inicio, periodo.fim)])
+    // Carrega também as 6 semanas anteriores: as regras de domingo emendam um mês no outro.
+    Promise.all([carregarFuncionarios(), carregarFolgas(somarDias(periodo.inicio, -42), periodo.fim)])
       .then(([f, fo]) => {
         if (!valido) return;
         setFuncionarios(f);

@@ -57,12 +57,15 @@ function candidatos(pos: Posicao, pessoas: Funcionario[], data: string, presente
       if (a.exigePresente && !presentes.some((p) => mesmoNome(p.funcao, a.exigePresente!))) continue;
       for (const p of pessoas) if (mesmoNome(p.funcao, a.cargo) && !lista.includes(p)) lista.push(p);
     }
-    // Restrições (gestantes): só nas posições permitidas, e com prioridade nelas.
-    const permitidos = lista.filter((p) => {
-      const r = restricaoDe(p);
-      return !r || r.posicoes.some((n) => mesmoNome(n, pos.nome));
-    });
-    return [...permitidos.filter((p) => restricaoDe(p)), ...permitidos.filter((p) => !restricaoDe(p))];
+    // Posições por pessoa (gestantes): primeiro nas posições indicadas; nas outras, só se faltar
+    // gente (preferência) ou nunca (obrigatória).
+    const indicada = (p: Funcionario) => !!restricaoDe(p)?.posicoes.some((n) => mesmoNome(n, pos.nome));
+    const permitidos = lista.filter((p) => !restricaoDe(p)?.obrigatoria || indicada(p));
+    return [
+      ...permitidos.filter((p) => restricaoDe(p) && indicada(p)),
+      ...permitidos.filter((p) => !restricaoDe(p)),
+      ...permitidos.filter((p) => restricaoDe(p) && !indicada(p)),
+    ];
   }
   const ds = diaSemana(data);
   const fds = cozinha.diasDuasCozinhas.includes(ds);

@@ -7,7 +7,7 @@
 update funcionarios set funcao = 'Auxiliar de cozinha' where nome = 'Felipe Ramos';
 
 -- Bruno não trabalha mais à noite na sexta: fica no horário de produção.
-update funcionarios set modelo_horario = 'cozinha-prod-2' where nome = 'Bruno Chiarini';
+update funcionarios set modelo_horario = 'cozinha-prod-1' where nome = 'Bruno Chiarini';
 
 -- Mateus não aparece na lista nova da cozinha. Se ele saiu da equipe, rode também a
 -- linha abaixo (sem os dois traços do começo). O histórico dele continua guardado.

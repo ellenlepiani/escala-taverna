@@ -4,7 +4,7 @@
 -- Pode rodar mais de uma vez.
 --
 -- O que ele faz:
---   1. Acerta o nome da Camila (Camila Tavares).
+--   1. Acerta o nome da Camilla (Camilla Tavares).
 --   2. Tira todas as folgas dos domingos 13, 20 e 27/12 e lança os da planilha nova.
 --      O domingo 06/12 já passou e fica como foi registrado.
 --   3. Quem ganhou um domingo numa semana em que já tinha outra folga marcada
@@ -17,7 +17,7 @@
 -- =====================================================================
 
 -- 1. Nome
-update funcionarios set nome = 'Camila Tavares' where nome = 'Camila';
+update funcionarios set nome = 'Camilla Tavares' where nome in ('Camila', 'Camila Tavares');
 
 -- 2. Domingos da planilha nova
 delete from folgas where data in ('2026-12-13', '2026-12-20', '2026-12-27');
@@ -31,7 +31,7 @@ from (values
   ('Ana Claudia',        '2026-12-13'),
   ('Roselia Araujo',     '2026-12-13'),
   ('Allan Castro',       '2026-12-13'),
-  ('Camila Tavares',     '2026-12-13'),
+  ('Camilla Tavares',    '2026-12-13'),
   ('Victor Alexandre',   '2026-12-13'),
   ('Douglas David',      '2026-12-13'),
   ('Kaique Medina',      '2026-12-13'),
@@ -55,7 +55,7 @@ from (values
   ('Roselia Araujo',     '2026-12-27'),
   ('Alex Alves',         '2026-12-27'),
   ('Bruno Chiarini',     '2026-12-27'),
-  ('Camila Tavares',     '2026-12-27'),
+  ('Camilla Tavares',    '2026-12-27'),
   ('Carlos Eduardo',     '2026-12-27'),
   ('Jhonatan Costa',     '2026-12-27'),
   ('Pedro Melo',         '2026-12-27'),

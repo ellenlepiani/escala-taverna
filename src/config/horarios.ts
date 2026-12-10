@@ -85,10 +85,12 @@ export const modelosDeHorario: ModeloHorario[] = [
     sab: t("10:00", "19:30"),
     dom: t("10:00", "19:30"),
   }),
+  // Produção: na terça entra às 11h (35h de descanso para quem saiu à meia-noite de domingo).
   operacao({
     id: "cozinha-prod-1",
-    nome: "Cozinha produção 1",
+    nome: "Cozinha produção",
     grupo: "Cozinha",
+    ter: t("11:00", "19:40"),
     qua: t("09:20", "18:00"),
     qui: t("09:20", "18:00"),
     sex: t("09:20", "18:00"),
@@ -96,19 +98,10 @@ export const modelosDeHorario: ModeloHorario[] = [
     dom: t("13:30", "00:00"),
   }),
   operacao({
-    id: "cozinha-prod-2",
-    nome: "Cozinha produção 2",
-    grupo: "Cozinha",
-    qua: t("09:40", "18:20"),
-    qui: t("09:40", "18:20"),
-    sex: t("09:40", "18:20"),
-    sab: t("13:30", "00:00"),
-    dom: t("13:30", "00:00"),
-  }),
-  operacao({
     id: "cozinha-prod-noite",
     nome: "Cozinha produção/noite",
     grupo: "Cozinha",
+    ter: t("11:00", "19:40"),
     qua: t("09:20", "18:00"),
     qui: t("09:20", "18:00"),
     sex: t("15:20", "00:00"),
@@ -148,7 +141,7 @@ export const modelosDeHorario: ModeloHorario[] = [
   },
   {
     id: "aprendiz-guilherme",
-    nome: "Jovem aprendiz (Guilherme, 23h)",
+    nome: "Jovem aprendiz (Guilherme)",
     grupo: "Jovem aprendiz",
     aPartirDe: "2027-01-01",
     folgasDoExemplo: [6, 0],
@@ -158,23 +151,6 @@ export const modelosDeHorario: ModeloHorario[] = [
       3: t("09:00", "15:15", intervaloAprendiz),
       4: "curso",
       5: t("09:00", "15:15", intervaloAprendiz),
-      6: "folga",
-      0: "folga",
-    },
-  },
-  {
-    id: "aprendiz-guilherme-24h",
-    nome: "Jovem aprendiz (Guilherme, 24h)",
-    grupo: "Jovem aprendiz",
-    aPartirDe: "2027-01-01",
-    folgasDoExemplo: [6, 0],
-    observacao: "A planilha traz dois horários para Guilherme (23h e 24h): confirmar qual vale.",
-    dias: {
-      1: t("09:00", "15:30", intervaloAprendiz),
-      2: t("09:00", "15:30", intervaloAprendiz),
-      3: t("09:00", "15:30", intervaloAprendiz),
-      4: "curso",
-      5: t("09:00", "15:30", intervaloAprendiz),
       6: "folga",
       0: "folga",
     },
@@ -275,8 +251,15 @@ export function inicioDoTurno(turno: Turno): number {
 
 export const formatarMinutos = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 
+// Modelos que deixaram de existir e o modelo que vale no lugar.
+const MODELOS_ANTIGOS: Record<string, string> = {
+  "cozinha-prod-2": "cozinha-prod-1",
+  "aprendiz-guilherme-24h": "aprendiz-guilherme",
+};
+
 export function modeloPorId(id: string | null | undefined): ModeloHorario | null {
-  return modelosDeHorario.find((m) => m.id === id) ?? null;
+  const atual = id ? (MODELOS_ANTIGOS[id] ?? id) : id;
+  return modelosDeHorario.find((m) => m.id === atual) ?? null;
 }
 
 /** Total da semana-exemplo da planilha (com as folgas do exemplo). */

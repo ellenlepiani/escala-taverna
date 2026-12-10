@@ -61,12 +61,12 @@ update funcionarios set modelo_horario = 'cozinha-rose'
 where nome = 'Roselia Araujo' and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-prod-noite'
 where nome = 'Juliana de Sousa' and modelo_horario is null;
-update funcionarios set modelo_horario = 'cozinha-prod-2'
+update funcionarios set modelo_horario = 'cozinha-prod-1'
 where nome = 'Bruno Chiarini' and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-prod-1'
 where nome in ('Douglas Martins', 'Beatriz dos Santos') and modelo_horario is null;
-update funcionarios set modelo_horario = 'cozinha-prod-2'
-where nome = 'Camila' and modelo_horario is null;
+update funcionarios set modelo_horario = 'cozinha-prod-1'
+where nome in ('Camila', 'Camila Tavares', 'Camilla Tavares') and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-noite'
 where setor = 'Cozinha' and nome in ('Ana Claudia', 'Mateus Santos', 'Allan Castro', 'Victor Alexandre', 'Felipe Ramos', 'Alex Alves')
   and modelo_horario is null;
