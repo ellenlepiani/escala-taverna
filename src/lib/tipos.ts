@@ -13,6 +13,8 @@ export type Funcionario = {
   situacao?: string | null; // antigo: não é mais usado (veja Afastamento)
   situacao_ate?: string | null; // antigo: não é mais usado
   posicao_preferida?: string | null;
+  data_admissao?: string | null; // "2024-03-15" (controle de férias)
+  modelo_horario?: string | null; // id do modelo em src/config/horarios.ts
   // Preenchido pelo sistema ao carregar (tabela afastamentos), não é coluna.
   afastamentos?: Afastamento[];
 };
@@ -32,6 +34,7 @@ export type Afastamento = {
   inicio: string; // primeiro dia fora "2027-01-05"
   fim: string; // último dia fora "2027-01-20"
   observacao: string | null; // ex.: Falta, Atestado
+  criado_em?: string; // quando o período foi cadastrado (aviso de férias com 30 dias)
 };
 
 export type Folga = {

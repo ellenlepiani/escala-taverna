@@ -4,7 +4,17 @@
 // Quando uma regra muda lá, esta tela muda junto.
 
 import { useEffect, useState } from "react";
+import { feriadosDoAno } from "@/config/feriados";
 import {
+  formatarMinutos,
+  limiteSemanalEm,
+  limitesDeJornada,
+  minutosDoTurno,
+  modelosDeHorario,
+  totalDaSemanaExemplo,
+} from "@/config/horarios";
+import {
+  apoioEmOutraFuncao,
   CARGOS_POR_SETOR,
   cozinha,
   extras,
@@ -12,6 +22,7 @@ import {
   papelSemPosicao,
   posicoes,
   regrasDeFolga,
+  restricoesDePosicao,
   SETORES,
 } from "@/config/restaurante";
 import { carregarFuncionarios } from "@/lib/dadosFolgas";
@@ -74,8 +85,16 @@ export default function Regras() {
     ));
 
   const hoje = hojeISO();
-  const ordemFolga = Object.entries(regrasDeFolga.custoDoDia).sort((a, b) => a[1] - b[1]);
-  const niveis = [...new Set(ordemFolga.map(([, c]) => c))];
+  // Ordem de preferência para a folga, com o feriado no meio (custoFeriado).
+  const ordemFolga: [string, number][] = [
+    ...Object.entries(regrasDeFolga.custoDoDia).map(([d, c]) => [DIAS_SEMANA[Number(d)], c] as [string, number]),
+    ["Feriado (de terça a quinta)", regrasDeFolga.custoFeriado] as [string, number],
+  ].sort((a, b) => a[1] - b[1]);
+  const anoAtual = Number(hojeISO().slice(0, 4));
+  const feriados = [...feriadosDoAno(anoAtual), ...feriadosDoAno(anoAtual + 1)]
+    .filter(([d]) => d >= hojeISO())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(0, 16);
   const preferidas = (equipe ?? []).filter((f) => f.posicao_preferida && f.ativo);
 
   return (
@@ -102,20 +121,35 @@ export default function Regras() {
       </Secao>
 
       <Secao titulo="Em que dia cai a outra folga" aberta>
-        <p>Do dia de menor movimento (mais indicado para folga) ao de maior movimento:</p>
+        <p>Da mais indicada para a menos indicada:</p>
         <ol className="list-decimal space-y-1 pl-5">
-          {niveis.map((c) => (
-            <li key={c}>
-              {ordemFolga
-                .filter(([, x]) => x === c)
-                .map(([d]) => DIAS_SEMANA[Number(d)])
-                .join(" e ")}
-            </li>
+          {ordemFolga.map(([nome]) => (
+            <li key={nome}>{nome}</li>
           ))}
         </ol>
         <p className="text-sm text-neutral-600">
           O sistema também espalha as folgas para não deixar o mesmo dia com gente demais de folga no mesmo setor.
         </p>
+        <p>
+          <b>Dobradinha dos homens</b>: pelo menos {regrasDeFolga.dobradinhaHomens.porMes} folga na{" "}
+          {DIAS_SEMANA[regrasDeFolga.dobradinhaHomens.dia].toLowerCase()} por mês, se der (segunda e terça seguidas). Equilibra
+          com as mulheres, que folgam um domingo a mais (domingo e segunda seguidos).
+        </p>
+      </Secao>
+
+      <Secao titulo="Feriados (cidade de São Paulo)">
+        <p>
+          <b>Todos trabalham no feriado e recebem em dobro</b> (CCT Restaurantes, Cl. 44ª e 45ª). Por isso o sistema evita dar
+          folga em feriado. Feriado que cai na segunda não muda nada: a casa já está fechada.
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {feriados.map(([d, nome]) => (
+            <li key={d}>
+              {dataBr(d)} ({DIAS_SEMANA_CURTO[new Date(d + "T12:00:00").getDay()]}) · {nome}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-neutral-600">Carnaval e Quarta-feira de Cinzas são ponto facultativo, não feriado.</p>
       </Secao>
 
       <Secao titulo="Domingos" aberta>
@@ -298,6 +332,14 @@ export default function Regras() {
       <Secao titulo="Substituições e posições preferidas">
         <ul className="list-disc space-y-1 pl-5">
           <li>Na folga da caixa, o maitre vai para o caixa; o maitre é coberto pelo gerente, que não é substituído.</li>
+          {apoioEmOutraFuncao.map((a, i) => (
+            <li key={`a${i}`}>{a.motivo}.</li>
+          ))}
+          {restricoesDePosicao.map((r) => (
+            <li key={r.nome}>
+              <Nome n={r.nome} />: {r.motivo}.
+            </li>
+          ))}
           <li>No bar, o chefe e o líder de bar só entram nos bares para cobrir folgas; o Bar Superior pode fechar Ter e Qua.</li>
           {Object.entries(papelSemPosicao).map(([cargo, papel]) => (
             <li key={cargo}>
@@ -309,6 +351,86 @@ export default function Regras() {
               <b>{f.nome}</b> fica preferencialmente em <b>{f.posicao_preferida}</b>.
             </li>
           ))}
+        </ul>
+      </Secao>
+
+      <Secao titulo="Horários de trabalho e limites legais">
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>
+            Limite semanal: <b>44h até 15/12/2026</b>, <b>42h de 16/12/2026 a 15/12/2027</b> e <b>40h a partir de 16/12/2027</b>{" "}
+            (Emenda Constitucional 141/2026). Hoje: {limiteSemanalEm(hojeISO())}h.
+          </li>
+          <li>
+            Limite diário: <b>{limitesDeJornada.horasPorDia}h</b>. Dia acima de 8h só com acordo de compensação; sem acordo, o que
+            passar é hora extra (guia do Ministério do Trabalho). A CCT de restaurantes não tem cláusula de compensação: o
+            SINTHORESP recomenda termo aditivo ou acordo coletivo.
+          </li>
+          <li>Jovem aprendiz: até {limitesDeJornada.aprendizHorasPorDia}h por dia, sem hora extra nem compensação (CLT art. 432).</li>
+          <li>Entre um dia de trabalho e outro: 11h de descanso, somadas às 24h de cada folga (CLT art. 66).</li>
+        </ul>
+        <div className="space-y-2">
+          {modelosDeHorario.map((m) => {
+            const total = totalDaSemanaExemplo(m);
+            const limite = m.grupo === "Jovem aprendiz" ? null : 42 * 60;
+            return (
+              <details key={m.id} className="rounded-xl border border-neutral-200 p-2">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {m.nome} · semana-exemplo {formatarMinutos(total)}
+                  {limite && total > limite && <span className="text-red-700"> · passa de 42h</span>}
+                </summary>
+                <table className="mt-2 w-full text-xs">
+                  <tbody>
+                    {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                      const dia = m.dias[d];
+                      const mins = typeof dia === "string" ? 0 : minutosDoTurno(dia);
+                      const maxDia = m.grupo === "Jovem aprendiz" ? limitesDeJornada.aprendizHorasPorDia * 60 : limitesDeJornada.horasPorDia * 60;
+                      return (
+                        <tr key={d} className="border-t border-neutral-100">
+                          <td className="p-1 font-medium">{DIAS_SEMANA[d]}</td>
+                          <td className="p-1">
+                            {typeof dia === "string"
+                              ? dia === "curso"
+                                ? "Curso"
+                                : "Folga"
+                              : `${dia.entrada}–${dia.saida} (intervalo ${dia.intervalo[0]}–${dia.intervalo[1]})${dia.assumido ? " · assumido" : ""}`}
+                            {m.folgasDoExemplo?.includes(d) && typeof dia !== "string" ? " · folga na planilha" : ""}
+                          </td>
+                          <td className={`p-1 text-right ${mins > maxDia ? "font-bold text-red-700" : ""}`}>
+                            {mins ? formatarMinutos(mins) : ""}
+                            {mins > maxDia ? " > " + maxDia / 60 + "h" : ""}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {m.observacao && <p className="mt-1 text-xs text-neutral-600">{m.observacao}</p>}
+                {m.aPartirDe && <p className="mt-1 text-xs text-neutral-600">Vale a partir de {dataBr(m.aPartirDe)}.</p>}
+              </details>
+            );
+          })}
+        </div>
+      </Secao>
+
+      <Secao titulo="Pontos legais em análise (ainda não aplicados no sistema)">
+        <ul className="list-disc space-y-2 pl-5 text-sm">
+          <li>
+            <b>Domingos das mulheres</b>: a lei pede revezamento quinzenal (CLT art. 386; Portaria MTE 2.041/2026). Na prática,
+            nunca dois domingos seguidos trabalhados, o que pode dar 3 folgas em meses com 5 domingos. A CCT do SINTHORESP não
+            trata do assunto, então vale a lei.
+          </li>
+          <li>
+            <b>Domingos dos homens</b>: no comércio, folga no domingo pelo menos a cada 3 semanas (Lei 10.101/2000; Portaria
+            MTE 2.041/2026). Nas demais atividades, a cada 4 semanas. Restaurantes aparecem como comércio na Portaria 671/2021.
+          </li>
+          <li>
+            <b>Volta de férias</b>: a regra da casa (3 domingos trabalhados e folga no 4º) passa do limite acima para homens e
+            mulheres.
+          </li>
+          <li>
+            <b>Descanso de 35h após a folga</b> (24h + 11h, Súmula 110 do TST): quem sai à meia-noite de domingo e entra às
+            9h20 de terça descansa 33h20; as 1h40 que faltam são pagas como hora extra.
+          </li>
         </ul>
       </Secao>
 

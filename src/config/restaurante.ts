@@ -6,14 +6,29 @@
 // 4 = quinta, 5 = sexta, 6 = sábado.
 
 export type Setor = "Salão" | "Bar" | "Cozinha";
+// Setores da escala de revezamento (folgas, mapa de posições, escala da semana).
 export const SETORES: Setor[] = ["Salão", "Bar", "Cozinha"];
+// Todos os setores da empresa. O ADM (administrativo e jovens aprendizes) trabalha
+// de segunda a sexta em horário comercial: entra no controle de férias e ausências,
+// mas não na escala de folgas.
+export const SETORES_TODOS = ["Salão", "Bar", "Cozinha", "ADM"] as const;
+export const naEscalaDeRevezamento = (setor: string | null | undefined) => SETORES.includes(setor as Setor);
 /** "no Salão", "no Bar", "na Cozinha" */
 export const noSetor = (s: string) => (s === "Cozinha" ? "na Cozinha" : `no ${s}`);
 
-export const CARGOS_POR_SETOR: Record<Setor, string[]> = {
-  Salão: ["Recepcionista", "Atendente", "Atendente líder", "Atendente e recepcionista", "Maitre", "Caixa", "Gerente"],
+export const CARGOS_POR_SETOR: Record<string, string[]> = {
+  Salão: ["Recepcionista", "Atendente", "Líder de praça", "Atendente e recepcionista", "Maitre", "Caixa", "Gerente"],
   Bar: ["Chefe de bar", "Líder de bar", "Barman"],
   Cozinha: ["Chefe de cozinha", "Subchefe", "Cozinheiro líder", "Cozinheiro", "Cozinheira", "Auxiliar de cozinha"],
+  ADM: [
+    "Gerente Administrativo",
+    "Coordenadora de RH",
+    "Analista Administrativo",
+    "Assistente Administrativa",
+    "Estoquista",
+    "Compradora",
+    "Jovem Aprendiz",
+  ],
 };
 
 const TER_A_DOM = [2, 3, 4, 5, 6, 0];
@@ -33,8 +48,17 @@ export const regrasDeFolga = {
   diaFechado: 1,
 
   // Custo de folgar em cada dia: quanto menor, mais indicado (menos movimento).
-  // Terça e quarta primeiro, depois quinta; se precisar, sexta, domingo e, por último, sábado.
-  custoDoDia: { 2: 0, 3: 0, 4: 1, 5: 3, 0: 4, 6: 5 } as Record<number, number>,
+  // Ordem da casa: quarta, terça, quinta, feriado, sexta, domingo e, por último, sábado.
+  custoDoDia: { 3: 0, 2: 1, 4: 2, 5: 4, 0: 5, 6: 6 } as Record<number, number>,
+  // Feriado: todos trabalham e recebem em dobro, então se evita folga no feriado.
+  // Num feriado de terça a quinta, o custo sobe para este; num feriado de sexta a
+  // domingo, vale o custo do próprio dia (que já é maior).
+  custoFeriado: 3,
+
+  // "Dobradinha" para os homens: pelo menos 1 folga na terça por mês (segunda + terça
+  // seguidas), se der. Equilibra com as mulheres, que folgam um domingo a mais
+  // (domingo + segunda seguidos).
+  dobradinhaHomens: { dia: 2, porMes: 1 },
 
   domingosMulher: 2, // intercalados no mês
   domingosHomemMinimo: 1,
@@ -51,7 +75,7 @@ export const regrasDeFolga = {
     },
     { cargo: "Recepcionista", motivo: "As recepcionistas não folgam juntas" },
     {
-      nomes: ["Geovane", "Fabiola Alves", "André Cristovam"],
+      nomes: ["Geovane", "Fabíola Alves", "André Cristovam"],
       motivo: "Gerente, caixa e maitre não folgam juntos",
     },
     {
@@ -91,8 +115,8 @@ export const regrasDeFolga = {
   excecoes: [
     {
       datas: ["2026-12-13"],
-      nomes: ["André Cristovam", "Fabiola Alves", "Douglas David"],
-      motivo: "evento de dezembro (André folga junto com Fabiola e Douglas David)",
+      nomes: ["André Cristovam", "Fabíola Alves", "Douglas David"],
+      motivo: "evento de dezembro (André folga junto com Fabíola e Douglas David)",
     },
     {
       datas: ["2026-12-13"],
@@ -101,8 +125,8 @@ export const regrasDeFolga = {
     },
     {
       datas: ["2026-12-27"],
-      nomes: ["Geovane", "Fabiola Alves"],
-      motivo: "evento de dezembro (Geovane folga no dia 27, junto com a Fabiola)",
+      nomes: ["Geovane", "Fabíola Alves"],
+      motivo: "evento de dezembro (Geovane folga no dia 27, junto com a Fabíola)",
     },
   ] as { datas: string[]; nomes: string[]; motivo: string }[],
 };
@@ -127,7 +151,8 @@ export type Posicao = {
 };
 
 // "Atendente e recepcionista" = função mista: cobre atendimento e recepção.
-const ATENDIMENTO = ["Atendente", "Atendente líder", "Atendente e recepcionista"];
+// "Atendente líder" é o nome antigo de "Líder de praça" (fica para não quebrar nada).
+const ATENDIMENTO = ["Atendente", "Líder de praça", "Atendente líder", "Atendente e recepcionista"];
 const RECEPCAO = ["Recepcionista", "Atendente e recepcionista"];
 const BARMAN = ["Barman", "Chefe de bar", "Líder de bar"];
 
@@ -217,6 +242,39 @@ export const papelSemPosicao: Record<string, string> = {
   "Líder de bar": "Apoio geral e produção",
   "Cozinheiro líder": "Apoio geral (pode cobrir chapa)",
 };
+
+// Quem pode ocupar posições de outra função em certos dias, para evitar Extra.
+// Ex.: o maitre pega praça de terça a quinta, desde que o gerente esteja na casa
+// (o gerente cobre o maitre). No dia de folga do gerente, o maitre fica no posto dele.
+export const apoioEmOutraFuncao: {
+  cargo: string;
+  cargosDaPosicao: string[]; // posições que aceitam estes cargos
+  dias: number[];
+  exigePresente?: string; // cargo que precisa estar trabalhando no dia
+  motivo: string;
+}[] = [
+  {
+    cargo: "Maitre",
+    cargosDaPosicao: ["Atendente"],
+    dias: TER_A_QUI,
+    exigePresente: "Gerente",
+    motivo: "O maitre pode pegar praça de terça a quinta, menos no dia de folga do gerente operacional",
+  },
+];
+
+// Restrições de posição por pessoa (ex.: gestantes). Só podem ocupar estas posições.
+export const restricoesDePosicao: { nome: string; posicoes: string[]; motivo: string }[] = [
+  {
+    nome: "Bruna Melo",
+    posicoes: ["Praça 20", "Bruxa", "Reposição"],
+    motivo: "Gestante (previsão de parto em março): só Praça 20, Bruxa ou Reposição de talheres",
+  },
+  {
+    nome: "Bianca Santos",
+    posicoes: ["Praça 20", "Bruxa", "Reposição"],
+    motivo: "Gestante (previsão de parto em março): só Praça 20, Bruxa ou Reposição de talheres",
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Extras: quando vale contratar em vez de chamar freelancer.

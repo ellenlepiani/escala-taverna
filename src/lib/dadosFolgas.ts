@@ -1,6 +1,7 @@
 // Leitura e gravação de folgas no Supabase, mantendo a tabela de escalas
 // (turnos Produção/Operação) sempre de acordo com as folgas.
 
+import { naEscalaDeRevezamento } from "@/config/restaurante";
 import { supabase } from "@/lib/supabase";
 import { somarDias } from "@/lib/datas";
 import { eDiaFechado, semanaDe, trabalhaNoPeriodo, turnoDoDia, type NovaFolga } from "@/lib/folgas";
@@ -13,7 +14,7 @@ export async function carregarFuncionarios(): Promise<Funcionario[]> {
   const db = supabase();
   const [f, a] = await Promise.all([
     db.from("funcionarios").select("*").order("nome"),
-    db.from("afastamentos").select("id, funcionario_id, tipo, inicio, fim, observacao").order("inicio"),
+    db.from("afastamentos").select("id, funcionario_id, tipo, inicio, fim, observacao, criado_em").order("inicio"),
   ]);
   if (f.error) throw new Error(`Não foi possível carregar a equipe: ${f.error.message}`);
   const funcionarios = (f.data ?? []) as Funcionario[];
@@ -61,7 +62,8 @@ async function sincronizarEscalas(
 ) {
   if (datas.length === 0) return;
   const turnos = await turnosPorNome();
-  const pessoas = somente ?? funcionarios;
+  // O ADM (segunda a sexta) não entra na escala de turnos.
+  const pessoas = (somente ?? funcionarios).filter((f) => naEscalaDeRevezamento(f.setor));
   const db = supabase().from("escalas");
   let apagar = db.delete().in("data", datas);
   if (somente) apagar = apagar.in("funcionario_id", somente.map((f) => f.id));
@@ -169,7 +171,7 @@ async function ressincronizarPessoa(funcionarioId: string, inicio: string, fim: 
   const fimSemana = somarDias(semanaDe(fim), 6);
   const [pessoas, folgas] = await Promise.all([carregarFuncionarios(), carregarFolgas(ini, fimSemana)]);
   const f = pessoas.find((p) => p.id === funcionarioId);
-  if (!f) return;
+  if (!f || !naEscalaDeRevezamento(f.setor)) return;
   const semanasGeradas = new Set([...folgas].map((k) => semanaDe(k.split("|")[1])));
   const { error } = await supabase()
     .from("escalas")
@@ -221,4 +223,16 @@ export async function excluirAfastamento(a: Afastamento) {
   const { error } = await supabase().from("afastamentos").delete().eq("id", a.id);
   if (error) throw new Error(`Não foi possível excluir: ${error.message}`);
   await ressincronizarPessoa(a.funcionario_id, a.inicio, a.fim);
+}
+
+/** Grava a data de admissão (base do período aquisitivo de férias). */
+export async function salvarAdmissao(funcionarioId: string, data: string | null) {
+  const { error } = await supabase().from("funcionarios").update({ data_admissao: data || null }).eq("id", funcionarioId);
+  if (error) {
+    throw new Error(
+      error.message.includes("data_admissao")
+        ? "A coluna de data de admissão ainda não existe. Rode o arquivo supabase/atualizacao-dezembro-2026.sql no Supabase."
+        : `Não foi possível salvar: ${error.message}`,
+    );
+  }
 }

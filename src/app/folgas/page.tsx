@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { COR_AFASTAMENTO, EtiquetaAfastamento, PainelAfastamentos, textoPeriodo } from "@/components/Afastamentos";
+import { feriadoEm } from "@/config/feriados";
 import { noSetor, SETORES, type Setor } from "@/config/restaurante";
 import { coresPorPessoa } from "@/lib/cores";
 import {
@@ -235,7 +236,8 @@ export default function FolgasDoMes() {
 
       <p className="text-sm text-neutral-600">
         Toque num dia para <b>mudar a folga da semana</b> para ele. Toque numa folga para retirá-la. Toque no nome para
-        cadastrar férias, licença ou ausência. Arraste a tabela para o lado para ver o mês inteiro.
+        cadastrar férias, licença ou ausência. Arraste a tabela para o lado para ver o mês inteiro. <b>FER</b> = feriado
+        (todos trabalham e recebem em dobro). <b>Dobr.</b> = folgas coladas na segunda (domingo ou terça).
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_200px]">
@@ -246,13 +248,16 @@ export default function FolgasDoMes() {
                 <th className="sticky left-0 z-[1] min-w-[150px] bg-white p-2 text-left">{setor}</th>
                 {periodo.dias.map((d) => {
                   const ds = paraData(d).getDay();
+                  const feriado = feriadoEm(d);
                   return (
                     <th
                       key={d}
-                      className={`p-1 text-center text-xs ${ds === 1 ? "w-6 bg-neutral-200 text-neutral-500" : "min-w-[40px]"} ${ds === 0 ? "bg-amber-50" : ""}`}
+                      title={feriado ?? undefined}
+                      className={`p-1 text-center text-xs ${ds === 1 ? "w-6 bg-neutral-200 text-neutral-500" : "min-w-[40px]"} ${ds === 0 ? "bg-amber-50" : ""} ${feriado && ds !== 1 ? "bg-violet-100 text-violet-900" : ""}`}
                     >
                       <span className="block">{DIAS_SEMANA_CURTO[ds].slice(0, ds === 1 ? 1 : 3)}</span>
                       <span className="block font-normal">{d.slice(8)}</span>
+                      {feriado && <span className="block text-[10px] font-bold">FER</span>}
                     </th>
                   );
                 })}
@@ -262,6 +267,8 @@ export default function FolgasDoMes() {
               {naEscala.map((f) => {
                 const cor = cores.get(f.id)!;
                 const qtdDomingos = domingos.filter((d) => folgas.has(chave(f.id, d))).length;
+                // Dobradinha: folga no domingo ou na terça, colada na segunda (2 dias seguidos).
+                const qtdDobradinhas = folgasNoMes(f).filter((d) => [0, 2].includes(paraData(d).getDay())).length;
                 return (
                   <tr key={f.id} className="border-t border-neutral-100">
                     <th className="sticky left-0 z-[1] bg-white p-1 text-left">
@@ -272,7 +279,7 @@ export default function FolgasDoMes() {
                       >
                         <span className="block leading-tight font-semibold">{f.nome}</span>
                         <span className="block text-xs font-normal text-neutral-700">
-                          {f.funcao} · Dom: {qtdDomingos}
+                          {f.funcao} · Dom: {qtdDomingos} · Dobr.: {qtdDobradinhas}
                         </span>
                       </button>
                     </th>
@@ -373,6 +380,9 @@ export default function FolgasDoMes() {
       <div className="grid gap-3 sm:grid-cols-2">
         <Link href="/posicoes" className="botao-secundario">
           Ver mapa de posições
+        </Link>
+        <Link href="/exportar" className="botao-secundario">
+          Exportar próximas 4 semanas
         </Link>
         <Link href="/equipe" className="botao-secundario">
           Editar equipe

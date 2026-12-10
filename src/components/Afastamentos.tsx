@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { excluirAfastamento, salvarAfastamento, type NovoAfastamento } from "@/lib/dadosFolgas";
 import { hojeISO, paraData } from "@/lib/datas";
+import { avisoInicioDeFerias } from "@/lib/ferias";
 import { ROTULO_AFASTAMENTO, type Afastamento, type Funcionario, type TipoAfastamento } from "@/lib/tipos";
 
 export const COR_AFASTAMENTO: Record<TipoAfastamento, { fundo: string; texto: string; curto: string }> = {
@@ -86,7 +87,7 @@ export function FormularioAfastamento({
     setSalvando(false);
   }
 
-  const setores = ["Salão", "Bar", "Cozinha"];
+  const setores = ["Salão", "Bar", "Cozinha", "ADM"];
   return (
     <form onSubmit={salvar} className="space-y-3">
       {funcionarios.length > 1 && (
@@ -155,6 +156,11 @@ export function FormularioAfastamento({
           />
         </label>
       </div>
+      {dados.tipo === "ferias" && dados.inicio && (() => {
+        const pessoa = funcionarios.find((f) => f.id === dados.funcionario_id);
+        const aviso = pessoa ? avisoInicioDeFerias(pessoa, dados.inicio) : null;
+        return aviso ? <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">⚠ {aviso}</p> : null;
+      })()}
       <div>
         <span className="mb-1 block font-medium">Observação (opcional)</span>
         {dados.tipo === "ausencia" && (

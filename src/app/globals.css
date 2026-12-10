@@ -37,3 +37,20 @@ body {
 .cartao {
   @apply rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm;
 }
+
+/* Impressão (tela Exportar): folha deitada, sem cores de fundo da página. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+  html,
+  body {
+    background: white;
+  }
+  td,
+  th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

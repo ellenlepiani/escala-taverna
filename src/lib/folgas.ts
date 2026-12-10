@@ -1,7 +1,8 @@
 // Folgas: período do mês, gerador automático (escala 5x2) e conferência das regras.
 // As regras vêm de src/config/restaurante.ts.
 
-import { cozinha, posicoes, regrasDeFolga, type Setor } from "@/config/restaurante";
+import { feriadoEm } from "@/config/feriados";
+import { cozinha, naEscalaDeRevezamento, posicoes, regrasDeFolga, type Setor } from "@/config/restaurante";
 
 import { paraData, somarDias } from "@/lib/datas";
 import type { Afastamento, Funcionario } from "@/lib/tipos";
@@ -59,6 +60,13 @@ export function mudarMes(ano: number, mes: number, delta: number) {
 export function semanaDe(iso: string): string {
   const ds = diaSemana(iso);
   return somarDias(iso, ds === 0 ? -6 : 1 - ds);
+}
+
+/** Custo de folgar nesta data (menor = mais indicado), considerando feriados. */
+export function custoDaFolga(iso: string): number {
+  const ds = diaSemana(iso);
+  const custo = regrasDeFolga.custoDoDia[ds] ?? 9;
+  return feriadoEm(iso) ? Math.max(custo, regrasDeFolga.custoFeriado) : custo;
 }
 
 export function eDiaFechado(iso: string) {
@@ -225,7 +233,10 @@ export function gerarFolgas(
   periodo: Periodo,
   existentes: Set<string> = new Set(),
 ): { folgas: NovaFolga[]; avisos: string[] } {
-  const pessoas = funcionarios.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  // Só quem está na escala de revezamento (o ADM trabalha de segunda a sexta).
+  const pessoas = funcionarios
+    .filter((f) => f.ativo && naEscalaDeRevezamento(f.setor))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const regras = regrasResolvidas(pessoas);
   const avisos: string[] = [];
 
@@ -354,8 +365,14 @@ export function gerarFolgas(
     for (const i of melhor) marcar(p, domingos[i], periodo.semanas[i]);
   }
 
+  // Dobradinha dos homens: folgas na terça (segunda + terça seguidas) já marcadas no período.
+  const dobradinha = regrasDeFolga.dobradinhaHomens;
+  const tercas = new Map<string, number>();
+  for (const [data, ids] of porData)
+    if (diaSemana(data) === dobradinha.dia) for (const id of ids) tercas.set(id, (tercas.get(id) ?? 0) + 1);
+
   // 2) Demais semanas: a folga entre terça e sábado (ou domingo extra para homens).
-  for (const segunda of periodo.semanas) {
+  for (const [indiceSemana, segunda] of periodo.semanas.entries()) {
     for (const p of ordem) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige folga
       if (folgasDaPessoaNaSemana.has(`${p.id}|${segunda}`)) continue;
@@ -369,7 +386,15 @@ export function gerarFolgas(
         if (ds === 0 && pf) continue; // voltou de férias: domingos seguem a regra da volta
         if (ausenteEm(p, data)) continue; // não gasta a folga num dia de ausência
         if (regras.proibidos.get(p.id)?.dias.includes(ds)) continue;
-        let custo = (regrasDeFolga.custoDoDia[ds] ?? 5) * 10;
+        let custo = custoDaFolga(data) * 10;
+        // Homem sem dobradinha no mês: a terça passa na frente (mais forte nas últimas semanas).
+        if (
+          ds === dobradinha.dia &&
+          p.sexo === "Homem" &&
+          (tercas.get(p.id) ?? 0) < dobradinha.porMes
+        ) {
+          custo -= indiceSemana === periodo.semanas.length - 1 ? 40 : 14;
+        }
         custo += (carga.get(grupo(p, data)) ?? 0) * 6;
         if (criaExtra(p, data)) custo += 30; // folga que abre vaga para Extra pesa mais
         if (regras.evitar.get(p.id)?.dias.includes(ds)) custo += 25;
@@ -382,6 +407,7 @@ export function gerarFolgas(
       if (!melhorData) continue;
       if (melhorCusto >= 1000) avisos.push(`${p.nome}: a folga da semana de ${segunda} quebra uma regra.`);
       marcar(p, melhorData, segunda);
+      if (diaSemana(melhorData) === dobradinha.dia) tercas.set(p.id, (tercas.get(p.id) ?? 0) + 1);
     }
   }
 
@@ -408,7 +434,7 @@ export function conferirFolgas(
   folgasIds: Set<string>, // `${funcionario_id}|${data}`
   periodo: Periodo,
 ): Aviso[] {
-  const pessoas = funcionarios.filter((f) => f.ativo);
+  const pessoas = funcionarios.filter((f) => f.ativo && naEscalaDeRevezamento(f.setor));
   const regras = regrasResolvidas(pessoas);
   const porId = new Map(pessoas.map((p) => [p.id, p]));
   const avisos: Aviso[] = [];

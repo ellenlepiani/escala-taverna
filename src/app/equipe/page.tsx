@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { supabase, variaveisConfiguradas } from "@/lib/supabase";
 import { EtiquetaAfastamento, PainelAfastamentos, resumoAfastamento } from "@/components/Afastamentos";
-import { CARGOS_POR_SETOR, posicoes, SETORES } from "@/config/restaurante";
+import { modeloPorId, modelosDeHorario } from "@/config/horarios";
+import { CARGOS_POR_SETOR, posicoes, SETORES_TODOS } from "@/config/restaurante";
 import { carregarFuncionarios } from "@/lib/dadosFolgas";
 import { FUNCOES_PADRAO, type Funcionario } from "@/lib/tipos";
 
@@ -15,6 +16,8 @@ type Formulario = {
   setor: string;
   sexo: string;
   posicao_preferida: string;
+  data_admissao: string;
+  modelo_horario: string;
 };
 
 const FORMULARIO_VAZIO: Formulario = {
@@ -25,6 +28,8 @@ const FORMULARIO_VAZIO: Formulario = {
   setor: "",
   sexo: "",
   posicao_preferida: "",
+  data_admissao: "",
+  modelo_horario: "",
 };
 
 const SEM_VARIAVEIS = "As variáveis do Supabase não foram configuradas. Veja a tela Início.";
@@ -103,6 +108,10 @@ export default function Equipe() {
       setor: formulario.setor || null,
       sexo: formulario.sexo || null,
       posicao_preferida: formulario.posicao_preferida || null,
+      // Colunas novas (supabase/atualizacao-dezembro-2026.sql): só envia se já existirem.
+      ...(temColunasNovas
+        ? { data_admissao: formulario.data_admissao || null, modelo_horario: formulario.modelo_horario || null }
+        : {}),
     };
     const db = supabase().from("funcionarios");
     const { error } = formulario.id
@@ -116,6 +125,8 @@ export default function Equipe() {
     setFormulario(null);
     await carregar();
   }
+
+  const temColunasNovas = funcionarios.some((f) => "data_admissao" in f);
 
   async function alternarAtivo(f: Funcionario) {
     if (f.ativo && !confirm(`Desativar ${f.nome}? A pessoa deixa de aparecer na escala.`)) return;
@@ -166,7 +177,7 @@ export default function Equipe() {
                 onChange={(e) => setFormulario({ ...formulario, setor: e.target.value, posicao_preferida: "" })}
               >
                 <option value="">Escolha</option>
-                {SETORES.map((s) => (
+                {SETORES_TODOS.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -201,6 +212,39 @@ export default function Equipe() {
               ))}
             </select>
           </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1 block font-medium">Data de admissão</span>
+              <input
+                type="date"
+                className="campo"
+                disabled={!temColunasNovas}
+                value={formulario.data_admissao}
+                onChange={(e) => setFormulario({ ...formulario, data_admissao: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium">Horário</span>
+              <select
+                className="campo"
+                disabled={!temColunasNovas}
+                value={formulario.modelo_horario}
+                onChange={(e) => setFormulario({ ...formulario, modelo_horario: e.target.value })}
+              >
+                <option value="">Não definido</option>
+                {modelosDeHorario.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!temColunasNovas && (
+            <p className="text-xs text-amber-700">
+              Admissão e horário ficam disponíveis depois de rodar supabase/atualizacao-dezembro-2026.sql no Supabase.
+            </p>
+          )}
           <label className="block">
             <span className="mb-1 block font-medium">Telefone</span>
             <input
@@ -248,7 +292,7 @@ export default function Equipe() {
         <p className="text-neutral-600">Carregando...</p>
       ) : (
         <>
-          {[...SETORES, "Sem setor"].map((nomeSetor) => {
+          {[...SETORES_TODOS, "Sem setor"].map((nomeSetor) => {
             const lista = ativos.filter((f) => (f.setor ?? "Sem setor") === nomeSetor);
             if (lista.length === 0) return null;
             return (
@@ -270,6 +314,8 @@ export default function Equipe() {
                     setor: f.setor ?? "",
                     sexo: f.sexo ?? "",
                     posicao_preferida: f.posicao_preferida ?? "",
+                    data_admissao: f.data_admissao ?? "",
+                    modelo_horario: f.modelo_horario ?? "",
                   })
                 }
                 aoAlternar={() => alternarAtivo(f)}
@@ -322,6 +368,8 @@ function CartaoFuncionario({
         {f.funcao}
         {f.sexo ? ` · ${f.sexo}` : ""}
         {f.posicao_preferida ? ` · prefere ${f.posicao_preferida}` : ""}
+        {modeloPorId(f.modelo_horario) ? ` · horário ${modeloPorId(f.modelo_horario)!.nome}` : ""}
+        {f.data_admissao ? ` · admissão ${f.data_admissao.split("-").reverse().join("/")}` : ""}
       </p>
       {fora && (
         <p className="mt-1">

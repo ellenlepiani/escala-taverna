@@ -14,12 +14,14 @@ create table if not exists funcionarios (
   telefone text,
   cpf text unique,
   ativo boolean not null default true,
-  setor text check (setor in ('Salão', 'Bar', 'Cozinha')),
+  setor text check (setor in ('Salão', 'Bar', 'Cozinha', 'ADM')),
   sexo text check (sexo in ('Homem', 'Mulher')),
   -- situacao e situacao_ate: não são mais usadas (férias/licença/ausência ficam em afastamentos)
   situacao text not null default 'ativo' check (situacao in ('ativo', 'ferias', 'licenca')),
   situacao_ate date,
   posicao_preferida text,
+  data_admissao date,   -- base do período aquisitivo de férias
+  modelo_horario text,  -- modelo de horário (src/config/horarios.ts)
   criado_em timestamptz not null default now()
 );
 

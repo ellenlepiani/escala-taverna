@@ -31,6 +31,7 @@ update funcionarios set nome = 'Allan Castro'       where nome = 'Allan';
 update funcionarios set nome = 'Victor Alexandre'   where nome = 'Victor';
 update funcionarios set nome = 'Felipe Ramos'       where nome = 'Felipe';
 update funcionarios set nome = 'Alex Alves'         where nome = 'Alex';
+update funcionarios set nome = 'Fabíola Alves'      where nome = 'Fabiola Alves';
 
 -- 2. Limpa as folgas da escala de dezembro ------------------------------------
 delete from folgas where data between '2026-11-30' and '2026-12-27';
@@ -59,7 +60,7 @@ from (values
   ('Victor Alexandre',   '2026-12-13'),
   ('Douglas David',      '2026-12-13'),
   ('Kaique Medina',      '2026-12-13'),
-  ('Fabiola Alves',      '2026-12-13'),
+  ('Fabíola Alves',      '2026-12-13'),
   ('André Cristovam',    '2026-12-13'),
   -- 20/12
   ('Bianca Santos',      '2026-12-20'),
@@ -80,7 +81,7 @@ from (values
   ('Alex Alves',         '2026-12-27'),
   ('Bruno Chiarini',     '2026-12-27'),
   ('Jhonatan Costa',     '2026-12-27'),
-  ('Fabiola Alves',      '2026-12-27'),
+  ('Fabíola Alves',      '2026-12-27'),
   ('Geovane',            '2026-12-27')
 ) as d (nome, data)
 join funcionarios f on f.nome = d.nome

@@ -2,11 +2,13 @@
 // Usa as posições e habilidades de src/config/restaurante.ts.
 
 import {
+  apoioEmOutraFuncao,
   cozinha,
   extras as regraExtras,
   papelSemPosicao,
   posicoes,
   regrasDeFolga,
+  restricoesDePosicao,
   type Posicao,
   type Setor,
 } from "@/config/restaurante";
@@ -37,13 +39,30 @@ export function posicoesDoSetor(setor: Setor) {
 }
 
 /** Lista de candidatos de uma posição, em ordem de preferência. */
-function candidatos(pos: Posicao, pessoas: Funcionario[], data: string): Funcionario[] {
+/** Restrição de posição da pessoa (ex.: gestante só em Praça 20, Bruxa ou Reposição). */
+function restricaoDe(p: Funcionario) {
+  return restricoesDePosicao.find((r) => mesmoNome(r.nome, p.nome)) ?? null;
+}
+
+function candidatos(pos: Posicao, pessoas: Funcionario[], data: string, presentes: Funcionario[] = pessoas): Funcionario[] {
   if (pos.setor !== "Cozinha") {
+    const ds = diaSemana(data);
     const lista: Funcionario[] = [];
     for (const cargo of pos.cargos ?? []) {
       for (const p of pessoas) if (mesmoNome(p.funcao, cargo) && !lista.includes(p)) lista.push(p);
     }
-    return lista;
+    // Apoio em outra função (ex.: maitre na praça de terça a quinta, com o gerente na casa).
+    for (const a of apoioEmOutraFuncao) {
+      if (!a.dias.includes(ds) || !a.cargosDaPosicao.some((c) => pos.cargos?.[0] === c)) continue;
+      if (a.exigePresente && !presentes.some((p) => mesmoNome(p.funcao, a.exigePresente!))) continue;
+      for (const p of pessoas) if (mesmoNome(p.funcao, a.cargo) && !lista.includes(p)) lista.push(p);
+    }
+    // Restrições (gestantes): só nas posições permitidas, e com prioridade nelas.
+    const permitidos = lista.filter((p) => {
+      const r = restricaoDe(p);
+      return !r || r.posicoes.some((n) => mesmoNome(n, pos.nome));
+    });
+    return [...permitidos.filter((p) => restricaoDe(p)), ...permitidos.filter((p) => !restricaoDe(p))];
   }
   const fds = cozinha.diasDuasCozinhas.includes(diaSemana(data));
   const habil = (p: Funcionario) => {
@@ -72,7 +91,7 @@ function distribuir(abertas: Posicao[], pessoas: Funcionario[], data: string, fi
     dono.set(f.id, pos);
     ocupante.set(pos, f);
   }
-  const listas = new Map(abertas.map((p) => [p, candidatos(p, pessoas, data)]));
+  const listas = new Map(abertas.map((p) => [p, candidatos(p, pessoas, data, pessoas)]));
 
   function tentar(pos: Posicao, visitados: Set<string>): boolean {
     for (const f of listas.get(pos) ?? []) {
@@ -126,7 +145,7 @@ export function montarMapaDoDia(
   for (const f of presentes) {
     if (!f.posicao_preferida) continue;
     const pos = abertas.find((p) => mesmoNome(p.nome, f.posicao_preferida!) && !fixas.has(p));
-    if (pos && candidatos(pos, [f], data).length) fixas.set(pos, f);
+    if (pos && candidatos(pos, [f], data, presentes).length) fixas.set(pos, f);
   }
 
   const ocupante = distribuir(abertas, presentes, data, fixas);
@@ -148,14 +167,16 @@ export function montarMapaDoDia(
 
   const linhas: LinhaMapa[] = abertas.map((pos) => {
     const f = ocupante.get(pos) ?? null;
-    // Cobrindo: ocupada por alguém que não é o titular natural (ex.: maitre no caixa).
+    // Cobrindo: ocupada por alguém que não é o titular natural (ex.: maitre no caixa ou na praça).
     const indice = f && pos.cargos ? pos.cargos.findIndex((c) => mesmoNome(c, f.funcao)) : 0;
+    const mesmaFuncao = ["Líder de praça", "Atendente líder", "Atendente e recepcionista"];
     return {
       posicao: pos,
       funcionario: f,
       cobrindo:
         cobrindo.has(pos) ||
-        (indice > 0 && f?.funcao !== "Atendente líder") ||
+        indice === -1 ||
+        (indice > 0 && !mesmaFuncao.includes(f?.funcao ?? "")) ||
         (!!f && cozinha.somenteCobertura.some((n) => mesmoNome(n, f.nome))),
       fechada: !f && !!pos.podeFecharEm?.includes(ds),
     };

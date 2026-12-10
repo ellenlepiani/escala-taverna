@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { EtiquetaAfastamento, FormularioAfastamento, textoPeriodo } from "@/components/Afastamentos";
-import { SETORES } from "@/config/restaurante";
+import { SETORES_TODOS } from "@/config/restaurante";
 import { excluirAfastamento, carregarFuncionarios } from "@/lib/dadosFolgas";
 import { hojeISO } from "@/lib/datas";
 import { MESES } from "@/lib/folgas";
@@ -129,8 +129,8 @@ export default function FeriasEAusencias() {
         </section>
       )}
 
-      <div className="grid grid-cols-4 gap-2">
-        {["Todos", ...SETORES].map((s) => (
+      <div className="grid grid-cols-5 gap-2">
+        {["Todos", ...SETORES_TODOS].map((s) => (
           <button key={s} className={`${s === setor ? "botao" : "botao-secundario"} px-1 text-sm`} onClick={() => setSetor(s)}>
             {s}
           </button>

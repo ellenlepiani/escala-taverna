@@ -13,10 +13,12 @@ alter table funcionarios add column if not exists sexo text;
 alter table funcionarios add column if not exists situacao text not null default 'ativo';
 alter table funcionarios add column if not exists situacao_ate date;
 alter table funcionarios add column if not exists posicao_preferida text;
+alter table funcionarios add column if not exists data_admissao date;
+alter table funcionarios add column if not exists modelo_horario text;
 
 alter table funcionarios drop constraint if exists funcionarios_setor_check;
 alter table funcionarios add constraint funcionarios_setor_check
-  check (setor in ('Salão', 'Bar', 'Cozinha'));
+  check (setor in ('Salão', 'Bar', 'Cozinha', 'ADM'));
 alter table funcionarios drop constraint if exists funcionarios_sexo_check;
 alter table funcionarios add constraint funcionarios_sexo_check
   check (sexo in ('Homem', 'Mulher'));
@@ -74,17 +76,18 @@ insert into turnos (nome, hora_inicio, hora_fim, ordem) values
 insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao, situacao_ate) values
   -- Salão
   ('Kawanny Batista',    'Recepcionista',   'Salão', 'Mulher', null,                 'ativo', null),
-  ('Bruna Melo',         'Atendente',       'Salão', 'Mulher', 'Praça 50 - A',       'ativo', null),
+  ('Bruna Melo',         'Líder de praça',  'Salão', 'Mulher', 'Bruxa',              'ativo', null),
   ('Anderson Martins',   'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Carlos Sandes',      'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('Guilherme Aguiar',   'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
-  ('Bianca Santos',      'Atendente',       'Salão', 'Mulher', 'Praça 20',           'ativo', null),
-  ('Maxell',             'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
-  ('Marcelo Trevenzoli', 'Atendente líder', 'Salão', 'Homem',  'Boqueta Térreo - A', 'ativo', null),
+  ('Bianca Santos',      'Líder de praça',  'Salão', 'Mulher', 'Praça 20',           'ativo', null),
+  ('Maxwel',             'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
+  ('José Lucas',         'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
+  ('Hernane Sobrinho',   'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
+  ('Marcelo Trevenzoli', 'Líder de praça',  'Salão', 'Homem',  'Boqueta Térreo - A', 'ativo', null),
   ('Daniel Félix',       'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
-  ('Vinícius Cabral',    'Atendente',       'Salão', 'Homem',  null,                 'ativo', null),
   ('André Cristovam',    'Maitre',          'Salão', 'Homem',  null,                 'ativo', null),
-  ('Fabiola Alves',      'Caixa',           'Salão', 'Mulher', null,                 'ativo', null),
+  ('Fabíola Alves',      'Caixa',           'Salão', 'Mulher', null,                 'ativo', null),
   ('Geovane',            'Gerente',         'Salão', 'Homem',  null,                 'ativo', null),
   -- Bar
   ('Douglas David',      'Chefe de bar',    'Bar',   'Homem',  null,                 'ativo', null),
@@ -107,7 +110,18 @@ insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao
   ('Victor Alexandre',   'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Felipe Ramos',       'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Alex Alves',         'Cozinheiro',          'Cozinha', 'Homem',  null, 'ativo',   null),
-  ('Maria Débora',       'Subchefe',            'Cozinha', 'Mulher', null, 'ativo',   null);
+  ('Maria Débora',       'Subchefe',            'Cozinha', 'Mulher', null, 'ativo',   null),
+  -- ADM e jovens aprendizes (segunda a sexta: fora da escala de folgas)
+  ('Caroline Carmo',     'Gerente Administrativo',    'ADM', null, null, 'ativo', null),
+  ('Érika Gomes',        'Coordenadora de RH',        'ADM', null, null, 'ativo', null),
+  ('Patricia Rodrigues', 'Analista Administrativo',   'ADM', null, null, 'ativo', null),
+  ('Henrique Siqueira',  'Estoquista',                'ADM', null, null, 'ativo', null),
+  ('Amanda Cruz',        'Assistente Administrativa', 'ADM', null, null, 'ativo', null),
+  ('Ana Carolina',       'Compradora',                'ADM', null, null, 'ativo', null),
+  ('Italo Moreira',      'Jovem Aprendiz',            'ADM', null, null, 'ativo', null),
+  ('Guilherme Ramalho',  'Jovem Aprendiz',            'ADM', null, null, 'ativo', null),
+  ('Giulia Berardi',     'Jovem Aprendiz',            'ADM', null, null, 'ativo', null),
+  ('José Cauã',          'Jovem Aprendiz',            'ADM', null, null, 'ativo', null);
 
 -- 6. Afastamentos -----------------------------------------------------------
 insert into afastamentos (funcionario_id, tipo, inicio, fim, observacao)
@@ -116,3 +130,20 @@ from funcionarios where nome = 'Maria Débora';
 
 -- As folgas e as escalas são montadas pelo botão "Gerar folgas do mês",
 -- na tela Folgas do mês.
+
+-- 7. Modelos de horário ---------------------------------------------------------
+update funcionarios set modelo_horario = 'bar-producao' where nome = 'Marcelo Silva';
+update funcionarios set modelo_horario = 'cozinha-rose' where nome = 'Roselia Araujo';
+update funcionarios set modelo_horario = 'cozinha-prod-noite' where nome in ('Juliana de Sousa', 'Bruno Chiarini');
+update funcionarios set modelo_horario = 'cozinha-prod-1' where nome in ('Douglas Martins', 'Beatriz dos Santos');
+update funcionarios set modelo_horario = 'cozinha-prod-2' where nome = 'Camila';
+update funcionarios set modelo_horario = 'cozinha-noite'
+where nome in ('Ana Claudia', 'Mateus Santos', 'Allan Castro', 'Victor Alexandre', 'Felipe Ramos', 'Alex Alves');
+update funcionarios set modelo_horario = 'salao-bar' where setor in ('Salão', 'Bar') and modelo_horario is null;
+update funcionarios set modelo_horario = 'adm-rh' where nome = 'Érika Gomes';
+update funcionarios set modelo_horario = 'adm-paty' where nome = 'Patricia Rodrigues';
+update funcionarios set modelo_horario = 'adm-compras' where nome in ('Henrique Siqueira', 'Ana Carolina');
+update funcionarios set modelo_horario = 'aprendiz-italo' where nome = 'Italo Moreira';
+update funcionarios set modelo_horario = 'aprendiz-guilherme' where nome = 'Guilherme Ramalho';
+update funcionarios set modelo_horario = 'aprendiz-giulia' where nome = 'Giulia Berardi';
+update funcionarios set modelo_horario = 'aprendiz-caua' where nome = 'José Cauã';

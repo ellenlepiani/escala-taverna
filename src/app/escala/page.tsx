@@ -108,7 +108,8 @@ export default function EscalaDaSemana() {
     const escaladosIds = new Set(
       escaladosEm(celula.data, celula.turno.id).map((e) => e.funcionario_id),
     );
-    const lista = funcionarios.filter((f) => f.ativo || escaladosIds.has(f.id));
+    // O ADM (segunda a sexta) não entra na escala de turnos.
+    const lista = funcionarios.filter((f) => (f.ativo || escaladosIds.has(f.id)) && f.setor !== "ADM");
     const grupos = new Map<string, Funcionario[]>();
     for (const f of lista) grupos.set(f.funcao, [...(grupos.get(f.funcao) ?? []), f]);
     return Array.from(grupos.entries()).sort(([a], [b]) => a.localeCompare(b, "pt-BR"));

@@ -50,6 +50,12 @@ export default function Inicio() {
           <Link href="/afastamentos" className="botao-secundario">
             Férias e ausências
           </Link>
+          <Link href="/ferias" className="botao-secundario">
+            Controle de férias
+          </Link>
+          <Link href="/exportar" className="botao-secundario">
+            Exportar escala
+          </Link>
           <Link href="/escala" className="botao-secundario">
             Escala da semana
           </Link>
