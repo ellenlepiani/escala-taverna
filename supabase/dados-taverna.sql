@@ -100,7 +100,7 @@ insert into funcionarios (nome, funcao, setor, sexo, posicao_preferida, situacao
   -- Cozinha
   ('Douglas Martins',    'Cozinheiro líder',    'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Juliana de Sousa',   'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
-  ('Camila',             'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
+  ('Camila Tavares',     'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
   ('Bruno Chiarini',     'Auxiliar de cozinha', 'Cozinha', 'Homem',  null, 'ativo',   null),
   ('Beatriz dos Santos', 'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
   ('Roselia Araujo',     'Auxiliar de cozinha', 'Cozinha', 'Mulher', null, 'ativo',   null),
@@ -136,7 +136,7 @@ update funcionarios set modelo_horario = 'bar-producao' where nome = 'Marcelo Si
 update funcionarios set modelo_horario = 'cozinha-rose' where nome = 'Roselia Araujo';
 update funcionarios set modelo_horario = 'cozinha-prod-noite' where nome = 'Juliana de Sousa';
 update funcionarios set modelo_horario = 'cozinha-prod-1' where nome in ('Douglas Martins', 'Beatriz dos Santos');
-update funcionarios set modelo_horario = 'cozinha-prod-2' where nome in ('Camila', 'Bruno Chiarini');
+update funcionarios set modelo_horario = 'cozinha-prod-2' where nome in ('Camila Tavares', 'Bruno Chiarini');
 update funcionarios set modelo_horario = 'cozinha-noite'
 where nome in ('Ana Claudia', 'Mateus Santos', 'Allan Castro', 'Victor Alexandre', 'Felipe Ramos', 'Alex Alves');
 update funcionarios set modelo_horario = 'salao-bar' where setor in ('Salão', 'Bar') and modelo_horario is null;

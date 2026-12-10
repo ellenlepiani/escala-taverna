@@ -101,19 +101,29 @@ export default function FolgasDoMes() {
   );
 
   // completar = mantém as folgas já marcadas (ex.: domingos combinados) e preenche o resto.
+  // Nos dois casos, dias que já passaram não mudam.
   async function gerar(completar: boolean) {
-    const periodoTexto = `${diaMes(periodo.inicio)} a ${diaMes(periodo.fim)}`;
+    const hoje = hojeISO();
+    const desde = hoje > periodo.inicio ? hoje : periodo.inicio;
+    if (desde > periodo.fim) {
+      setErro("Esse mês já passou: as folgas dele ficam como foram registradas.");
+      return;
+    }
+    const periodoTexto = `${diaMes(desde)} a ${diaMes(periodo.fim)}`;
     const pergunta = completar
       ? `Completar as folgas de ${periodoTexto}? As folgas já marcadas ficam como estão; o sistema só preenche o que falta.`
-      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? Todas as folgas atuais desse período, inclusive domingos combinados, serão apagadas.`;
+      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? As folgas desses dias, inclusive domingos combinados, serão apagadas. Dias que já passaram não mudam.`;
     if (!confirm(pergunta)) return;
     setOcupado(true);
     setMensagem(null);
     try {
-      const { folgas: novas, avisos: av } = gerarFolgas(funcionarios, periodo, completar ? folgas : new Set());
+      // Folgas de dias que já passaram ficam sempre.
+      const passadas = new Set([...folgas].filter((k) => k.split("|")[1] < desde));
+      const base = completar ? folgas : passadas;
+      const { folgas: novas, avisos: av } = gerarFolgas(funcionarios, periodo, base, desde);
       const salvas = completar
         ? await salvarFolgasCompletadas(funcionarios, folgas, periodo.dias, novas)
-        : await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas);
+        : await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas, passadas, desde);
       setFolgas(salvas);
       const feito = completar ? `${novas.length} folga(s) acrescentada(s)` : "Folgas geradas";
       setMensagem(
@@ -177,7 +187,8 @@ export default function FolgasDoMes() {
         </div>
         <p className="text-xs text-neutral-600">
           <b>Completar</b> mantém o que já está marcado (como domingos combinados) e preenche o resto. <b>Gerar do zero</b>{" "}
-          apaga as folgas do mês e monta tudo de novo. Os dois valem para Bar, Salão e Cozinha.
+          apaga as folgas de hoje em diante e monta de novo. Os dois valem para Bar, Salão e Cozinha, e nunca mudam dias
+          que já passaram.
         </p>
       </div>
 

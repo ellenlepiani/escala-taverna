@@ -242,6 +242,7 @@ export function gerarFolgas(
   funcionarios: Funcionario[],
   periodo: Periodo,
   existentes: Set<string> = new Set(),
+  aPartirDe = "", // não cria folgas antes desta data (ex.: hoje): o passado não muda
 ): { folgas: NovaFolga[]; avisos: string[] } {
   // Só quem está na escala de revezamento (o ADM trabalha de segunda a sexta).
   const pessoas = funcionarios
@@ -347,6 +348,7 @@ export function gerarFolgas(
     if (pf) {
       // Voltou de férias: só o(s) domingo(s) obrigatório(s) neste mês.
       for (const d of pf.obrigatorios) {
+        if (d < aPartirDe) continue;
         const seg = semanaDe(d);
         if (semanaLivre(p, seg) && !ausenteEm(p, d) && !folgasDaPessoaNaSemana.has(`${p.id}|${seg}`)) marcar(p, d, seg);
       }
@@ -359,7 +361,7 @@ export function gerarFolgas(
     if (jaTem.length >= precisa) continue;
     const semanasOk = periodo.semanas
       .map((s, i) => ({ s, i }))
-      .filter(({ s }) => semanaLivre(p, s) && !ausenteEm(p, somarDias(s, 6)))
+      .filter(({ s }) => semanaLivre(p, s) && !ausenteEm(p, somarDias(s, 6)) && somarDias(s, 6) >= aPartirDe)
       .filter(({ s }) => !folgasDaPessoaNaSemana.has(`${p.id}|${s}`)) // semana ainda sem folga
       .filter(({ i }) => jaTem.every((j) => Math.abs(i - j) >= 2)); // intercalado com o que já tem
     if (semanasOk.length === 0) continue;
@@ -384,7 +386,11 @@ export function gerarFolgas(
         melhor = op;
       }
     }
-    if (melhorCusto >= 1000) avisos.push(`${p.nome}: não deu para escolher domingos sem quebrar uma regra.`);
+    if (melhorCusto >= 1000) {
+      // Não força um domingo que quebra regra: a folga da semana vai para outro dia.
+      avisos.push(`${p.nome}: ficou sem domingo de folga neste mês para não quebrar uma regra.`);
+      continue;
+    }
     for (const i of melhor) marcar(p, domingos[i], periodo.semanas[i]);
   }
 
@@ -404,6 +410,7 @@ export function gerarFolgas(
       let melhorCusto = Infinity;
       for (let k = 1; k <= 6; k++) {
         const data = somarDias(segunda, k);
+        if (data < aPartirDe) continue; // dia que já passou
         const ds = diaSemana(data);
         if (ds === 0 && p.sexo === "Mulher") continue; // mulheres: só os 2 domingos
         if (ds === 0 && pf) continue; // voltou de férias: domingos seguem a regra da volta

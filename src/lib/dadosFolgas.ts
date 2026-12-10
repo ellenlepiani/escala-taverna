@@ -92,14 +92,18 @@ export async function salvarFolgasGeradas(
   fim: string,
   dias: string[],
   novas: NovaFolga[],
+  mantidas: Set<string> = new Set(), // folgas que ficam (ex.: as de dias que já passaram)
+  aPartirDe = inicio,
 ): Promise<Set<string>> {
-  const { error: e1 } = await supabase().from("folgas").delete().gte("data", inicio).lte("data", fim);
+  // Só apaga de "aPartirDe" em diante: o que já passou fica registrado como foi.
+  const desde = aPartirDe > inicio ? aPartirDe : inicio;
+  const { error: e1 } = await supabase().from("folgas").delete().gte("data", desde).lte("data", fim);
   if (e1) throw new Error(`Não foi possível apagar as folgas antigas: ${e1.message}`);
   if (novas.length) {
     const { error: e2 } = await supabase().from("folgas").insert(novas);
     if (e2) throw new Error(`Não foi possível salvar as folgas: ${e2.message}`);
   }
-  const conjunto = new Set(novas.map((f) => chave(f.funcionario_id, f.data)));
+  const conjunto = new Set([...mantidas, ...novas.map((f) => chave(f.funcionario_id, f.data))]);
   await sincronizarEscalas(funcionarios, conjunto, dias);
   return conjunto;
 }

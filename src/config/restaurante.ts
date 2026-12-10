@@ -88,7 +88,7 @@ export const regrasDeFolga = {
     { nomes: ["Douglas Martins", "Victor Alexandre"], motivo: "Douglas Martins não folga junto com o Victor" },
     { nomes: ["Douglas Martins", "Roselia Araujo"], motivo: "Douglas Martins não folga junto com a Rosélia" },
     { nomes: ["Allan Castro", "Victor Alexandre"], motivo: "Allan não folga junto com o Victor" },
-    { nomes: ["Beatriz dos Santos", "Camila"], motivo: "Beatriz não folga junto com a Camila" },
+    { nomes: ["Beatriz dos Santos", "Camila Tavares"], motivo: "Beatriz não folga junto com a Camila" },
   ] as GrupoDeFolga[],
 
   // Ninguém destes grupos folga no mesmo domingo.
@@ -148,11 +148,6 @@ export const regrasDeFolga = {
       datas: ["2026-12-13"],
       nomes: ["Allan Castro", "Victor Alexandre"],
       motivo: "evento de dezembro (Allan e Victor folgam juntos; Douglas Martins e Alex cobrem a chapa)",
-    },
-    {
-      datas: ["2026-12-27"],
-      nomes: ["Geovane", "Fabíola Alves"],
-      motivo: "evento de dezembro (Geovane folga no dia 27, junto com a Fabíola)",
     },
   ] as { datas: string[]; nomes: string[]; motivo: string }[],
 };
@@ -235,7 +230,7 @@ export const posicoes: Posicao[] = [
 // ---------------------------------------------------------------------------
 export const cozinha = {
   // Quem faz produção de manhã, de terça a sexta.
-  producao: ["Douglas Martins", "Juliana de Sousa", "Bruno Chiarini", "Beatriz dos Santos", "Roselia Araujo", "Camila"],
+  producao: ["Douglas Martins", "Juliana de Sousa", "Bruno Chiarini", "Beatriz dos Santos", "Roselia Araujo", "Camila Tavares"],
   diasDeProducao: [2, 3, 4, 5],
   // Na sexta, estes saem da produção e trabalham na operação da noite.
   noiteNaSexta: ["Juliana de Sousa"],
@@ -247,7 +242,7 @@ export const cozinha = {
   habilidades: {
     "Douglas Martins": { semana: [], fimDeSemana: ["Chapa"] },
     "Juliana de Sousa": { semana: [], fimDeSemana: ["Montagem"] },
-    Camila: { semana: [], fimDeSemana: ["Fritadeira"] },
+    "Camila Tavares": { semana: [], fimDeSemana: ["Fritadeira"] },
     "Bruno Chiarini": { semana: [], fimDeSemana: ["Fritadeira"] },
     "Beatriz dos Santos": { semana: [], fimDeSemana: ["Fritadeira", "Sobremesa"] },
     "Roselia Araujo": { semana: [], fimDeSemana: ["Apoio"] },
