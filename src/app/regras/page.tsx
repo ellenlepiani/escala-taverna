@@ -46,6 +46,8 @@ function textoDias(dias: number[]) {
 }
 
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
+/** "Chapa@Superior" -> "chapa (superior)" */
+const habilidade = (h: string) => (h.includes("@") ? `${h.split("@")[0]} (${h.split("@")[1].toLowerCase()})` : h);
 
 function Secao({ titulo, aberta, children }: { titulo: string; aberta?: boolean; children: React.ReactNode }) {
   return (
@@ -134,6 +136,7 @@ export default function Regras() {
           <b>Dobradinha dos homens</b>: pelo menos {regrasDeFolga.dobradinhaHomens.porMes} folga na{" "}
           {DIAS_SEMANA[regrasDeFolga.dobradinhaHomens.dia].toLowerCase()} por mês, se der (segunda e terça seguidas). Equilibra
           com as mulheres, que folgam um domingo a mais (domingo e segunda seguidos).
+          {regrasDeFolga.tercaParaHomens && " A terça fica de preferência para os homens."}
         </p>
       </Secao>
 
@@ -184,22 +187,58 @@ export default function Regras() {
             </li>
           ))}
         </ul>
-        <p className="font-semibold">Nunca no mesmo fim de semana (sexta a domingo):</p>
-        <ul className="list-disc space-y-2 pl-5">
-          {regrasDeFolga.naoFolgamNoMesmoFimDeSemana.map((g, i) => (
-            <li key={i}>
-              {nomes(g.nomes ?? [])}
-              <span className="block text-sm text-neutral-600">{g.motivo}</span>
-            </li>
-          ))}
-        </ul>
+        {regrasDeFolga.naoFolgamNoMesmoDomingo.length > 0 && (
+          <>
+            <p className="font-semibold">Nunca no mesmo domingo:</p>
+            <ul className="list-disc space-y-2 pl-5">
+              {regrasDeFolga.naoFolgamNoMesmoDomingo.map((g, i) => (
+                <li key={i}>
+                  {nomes(g.nomes ?? [])}
+                  <span className="block text-sm text-neutral-600">{g.motivo}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {regrasDeFolga.limiteNoMesmoDia.length > 0 && (
+          <>
+            <p className="font-semibold">No máximo algumas pessoas no mesmo dia (terça a sábado):</p>
+            <ul className="list-disc space-y-2 pl-5">
+              {regrasDeFolga.limiteNoMesmoDia.map((g, i) => (
+                <li key={i}>
+                  No máximo {g.maximo} entre {nomes(g.nomes ?? [])}
+                  <span className="block text-sm text-neutral-600">{g.motivo}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {regrasDeFolga.naoFolgamNoMesmoFimDeSemana.length > 0 && (
+          <>
+            <p className="font-semibold">Nunca no mesmo fim de semana (sexta a domingo):</p>
+            <ul className="list-disc space-y-2 pl-5">
+              {regrasDeFolga.naoFolgamNoMesmoFimDeSemana.map((g, i) => (
+                <li key={i}>
+                  {nomes(g.nomes ?? [])}
+                  <span className="block text-sm text-neutral-600">{g.motivo}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </Secao>
 
-      <Secao titulo="Dias em que alguém não folga">
+      <Secao titulo="Dias em que alguém não folga ou prefere folgar">
         <ul className="list-disc space-y-2 pl-5">
           {regrasDeFolga.diasProibidos.map((r, i) => (
             <li key={i}>
               <Nome n={r.nome} /> nunca folga {textoDias(r.dias)}.
+              <span className="block text-sm text-neutral-600">{r.motivo}</span>
+            </li>
+          ))}
+          {regrasDeFolga.diasPreferidos.map((r, i) => (
+            <li key={`p${i}`}>
+              <Nome n={r.nome} /> folga de preferência {textoDias(r.dias)} (além do domingo do mês).
               <span className="block text-sm text-neutral-600">{r.motivo}</span>
             </li>
           ))}
@@ -320,8 +359,11 @@ export default function Regras() {
                   <td className="p-1">
                     <Nome n={n} />
                   </td>
-                  <td className="p-1">{h.semana.length ? h.semana.join(" ou ") : "produção"}</td>
-                  <td className="p-1">{h.fimDeSemana.join(" ou ")}</td>
+                  <td className="p-1">{h.semana.length ? h.semana.map(habilidade).join(" ou ") : "produção"}</td>
+                  <td className="p-1">
+                    {h.fimDeSemana.map(habilidade).join(" ou ")}
+                    {h.domingo && <span className="block text-neutral-600">Domingo: {h.domingo.map(habilidade).join(" ou ")}</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>

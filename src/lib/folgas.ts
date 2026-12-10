@@ -203,6 +203,16 @@ function resolverGrupos(
 function regrasResolvidas(pessoas: Funcionario[]) {
   const mesmoDia = resolverGrupos(regrasDeFolga.naoFolgamNoMesmoDia, pessoas);
   const mesmoFds = resolverGrupos(regrasDeFolga.naoFolgamNoMesmoFimDeSemana, pessoas);
+  const mesmoDomingo = resolverGrupos(regrasDeFolga.naoFolgamNoMesmoDomingo, pessoas);
+  const limiteDia = regrasDeFolga.limiteNoMesmoDia.map((g) => ({
+    ...resolverGrupos([g], pessoas)[0],
+    maximo: g.maximo,
+  }));
+  const preferidos = new Map<string, { dias: number[]; motivo: string }>();
+  for (const r of regrasDeFolga.diasPreferidos) {
+    const p = pessoas.find((x) => mesmoNome(x.nome, r.nome));
+    if (p) preferidos.set(p.id, { dias: r.dias, motivo: r.motivo });
+  }
   const proibidos = new Map<string, { dias: number[]; motivo: string }>();
   for (const r of regrasDeFolga.diasProibidos) {
     const p = pessoas.find((x) => mesmoNome(x.nome, r.nome));
@@ -215,7 +225,7 @@ function regrasResolvidas(pessoas: Funcionario[]) {
       if (p) evitar.set(p.id, { dias: r.dias, motivo: r.motivo });
     }
   }
-  return { mesmoDia, mesmoFds, proibidos, evitar };
+  return { mesmoDia, mesmoFds, mesmoDomingo, limiteDia, preferidos, proibidos, evitar };
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +292,18 @@ export function gerarFolgas(
       if (!g.ids.has(p.id)) continue;
       for (const id of g.ids) if (id !== p.id && deFolga.has(id)) n++;
     }
+    if (diaSemana(data) === 0) {
+      for (const g of regras.mesmoDomingo) {
+        if (!g.ids.has(p.id)) continue;
+        for (const id of g.ids) if (id !== p.id && deFolga.has(id)) n++;
+      }
+    } else {
+      for (const g of regras.limiteDia) {
+        if (!g.ids.has(p.id)) continue;
+        const outros = [...g.ids].filter((id) => id !== p.id && deFolga.has(id)).length;
+        if (outros >= g.maximo) n++;
+      }
+    }
     if (regrasDeFolga.diasDoFimDeSemana.includes(diaSemana(data))) {
       for (const g of regras.mesmoFds) {
         if (!g.ids.has(p.id)) continue;
@@ -299,6 +321,7 @@ export function gerarFolgas(
   const peso = (p: Funcionario) =>
     regras.mesmoDia.filter((g) => g.ids.has(p.id)).length * 2 +
     regras.mesmoFds.filter((g) => g.ids.has(p.id)).length * 2 +
+    regras.mesmoDomingo.filter((g) => g.ids.has(p.id)).length * 2 +
     (regras.proibidos.has(p.id) ? 3 : 0) +
     (regras.evitar.has(p.id) ? 1 : 0) +
     (p.sexo === "Mulher" ? 1 : 0);
@@ -391,10 +414,16 @@ export function gerarFolgas(
         if (
           ds === dobradinha.dia &&
           p.sexo === "Homem" &&
+          !regras.preferidos.has(p.id) && // quem tem dia preferido fica com ele
           (tercas.get(p.id) ?? 0) < dobradinha.porMes
         ) {
           custo -= indiceSemana === periodo.semanas.length - 1 ? 40 : 14;
         }
+        // Terça de preferência para os homens.
+        if (regrasDeFolga.tercaParaHomens && ds === dobradinha.dia && p.sexo === "Mulher") custo += 8;
+        // Dia preferido da pessoa (ex.: Douglas Martins na sexta).
+        // (no feriado não vale: todos trabalham no feriado)
+        if (regras.preferidos.get(p.id)?.dias.includes(ds) && !feriadoEm(data)) custo -= 50;
         custo += (carga.get(grupo(p, data)) ?? 0) * 6;
         if (criaExtra(p, data)) custo += 30; // folga que abre vaga para Extra pesa mais
         if (regras.evitar.get(p.id)?.dias.includes(ds)) custo += 25;
@@ -545,6 +574,32 @@ export function conferirFolgas(
         });
       }
     }
+    // Mesmo domingo
+    if (ds === 0) {
+      for (const g of regras.mesmoDomingo) {
+        const ids = [...g.ids].filter((id) => tem(id, data));
+        if (ids.length > 1) {
+          avisos.push({
+            nivel: "erro",
+            mensagem: `${dm(data)}: ${ids.map(nome).join(" e ")} de folga no mesmo domingo. ${g.motivo}.`,
+            celulas: ids.map((id) => `${id}|${data}`),
+            setores: ids.map(setor),
+          });
+        }
+      }
+    } else {
+      for (const g of regras.limiteDia) {
+        const ids = [...g.ids].filter((id) => tem(id, data));
+        if (ids.length > g.maximo) {
+          avisos.push({
+            nivel: "erro",
+            mensagem: `${dm(data)}: ${ids.map(nome).join(", ")} de folga no mesmo dia (máximo ${g.maximo}). ${g.motivo}.`,
+            celulas: ids.map((id) => `${id}|${data}`),
+            setores: ids.map(setor),
+          });
+        }
+      }
+    }
     // Dias proibidos e dias a evitar
     for (const [id, r] of regras.proibidos) {
       if (r.dias.includes(ds) && tem(id, data)) {
@@ -614,6 +669,9 @@ export function nomesDasRegrasSemCadastro(funcionarios: Funcionario[]): string[]
   const nomes = new Set<string>([
     ...regrasDeFolga.naoFolgamNoMesmoDia.flatMap((g) => g.nomes ?? []),
     ...regrasDeFolga.naoFolgamNoMesmoFimDeSemana.flatMap((g) => g.nomes ?? []),
+    ...regrasDeFolga.naoFolgamNoMesmoDomingo.flatMap((g) => g.nomes ?? []),
+    ...regrasDeFolga.limiteNoMesmoDia.flatMap((g) => g.nomes ?? []),
+    ...regrasDeFolga.diasPreferidos.map((r) => r.nome),
     ...regrasDeFolga.diasProibidos.map((r) => r.nome),
     ...regrasDeFolga.diasEvitar.flatMap((r) => r.nomes),
     ...regrasDeFolga.excecoes.flatMap((e) => e.nomes),

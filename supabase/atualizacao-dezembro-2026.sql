@@ -60,7 +60,9 @@ where nome = 'Marcelo Silva' and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-rose'
 where nome = 'Roselia Araujo' and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-prod-noite'
-where nome in ('Juliana de Sousa', 'Bruno Chiarini') and modelo_horario is null;
+where nome = 'Juliana de Sousa' and modelo_horario is null;
+update funcionarios set modelo_horario = 'cozinha-prod-2'
+where nome = 'Bruno Chiarini' and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-prod-1'
 where nome in ('Douglas Martins', 'Beatriz dos Santos') and modelo_horario is null;
 update funcionarios set modelo_horario = 'cozinha-prod-2'

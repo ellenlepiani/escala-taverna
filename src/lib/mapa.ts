@@ -64,20 +64,22 @@ function candidatos(pos: Posicao, pessoas: Funcionario[], data: string, presente
     });
     return [...permitidos.filter((p) => restricaoDe(p)), ...permitidos.filter((p) => !restricaoDe(p))];
   }
-  const fds = cozinha.diasDuasCozinhas.includes(diaSemana(data));
+  const ds = diaSemana(data);
+  const fds = cozinha.diasDuasCozinhas.includes(ds);
   const habil = (p: Funcionario) => {
     const chave = Object.keys(cozinha.habilidades).find((n) => mesmoNome(n, p.nome));
     if (!chave) return [];
-    return fds ? cozinha.habilidades[chave].fimDeSemana : cozinha.habilidades[chave].semana;
+    const h = cozinha.habilidades[chave];
+    if (ds === 0 && h.domingo) return h.domingo;
+    return fds ? h.fimDeSemana : h.semana;
   };
+  // "Chapa" vale para qualquer cozinha; "Chapa@Térreo" só para a do térreo.
+  const indice = (p: Funcionario) =>
+    habil(p).findIndex((x) => x === pos.funcao || x === `${pos.funcao}@${pos.cozinha}`);
   const cobertura = (p: Funcionario) => cozinha.somenteCobertura.some((n) => mesmoNome(n, p.nome));
   return pessoas
-    .filter((p) => habil(p).includes(pos.funcao ?? ""))
-    .sort(
-      (a, b) =>
-        habil(a).indexOf(pos.funcao!) - habil(b).indexOf(pos.funcao!) ||
-        Number(cobertura(a)) - Number(cobertura(b)),
-    );
+    .filter((p) => indice(p) >= 0)
+    .sort((a, b) => indice(a) - indice(b) || Number(cobertura(a)) - Number(cobertura(b)));
 }
 
 /**
