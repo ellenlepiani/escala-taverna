@@ -104,9 +104,12 @@ export default function FolgasDoMes() {
     [funcionarios, folgas, periodo, setor],
   );
 
-  // completar = mantém as folgas já marcadas (ex.: domingos combinados) e preenche o resto.
-  // Nos dois casos, dias que já passaram não mudam.
-  async function gerar(completar: boolean) {
+  // completar = mantém as folgas já marcadas e preenche o resto;
+  // refazer = refaz o mês, mantendo só a planilha combinada;
+  // zero = apaga tudo (inclusive a planilha) e gera de novo.
+  // Em todos, dias que já passaram não mudam.
+  async function gerar(modo: "completar" | "refazer" | "zero") {
+    const completar = modo === "completar";
     const hoje = hojeISO();
     const desde = hoje > periodo.inicio ? hoje : periodo.inicio;
     if (desde > periodo.fim) {
@@ -114,16 +117,20 @@ export default function FolgasDoMes() {
       return;
     }
     const periodoTexto = `${diaMes(desde)} a ${diaMes(periodo.fim)}`;
-    const pergunta = completar
-      ? `Completar as folgas de ${periodoTexto}? As folgas já marcadas ficam como estão; o sistema só preenche o que falta.`
-      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? As folgas desses dias serão refeitas. Dias que já passaram não mudam, e as folgas combinadas da planilha continuam.`;
+    const pergunta =
+      modo === "completar"
+        ? `Completar as folgas de ${periodoTexto}? As folgas já marcadas ficam como estão; o sistema só preenche o que falta (e recoloca a planilha combinada, se faltar).`
+        : modo === "refazer"
+          ? `Refazer as folgas de ${periodoTexto} para Bar, Salão e Cozinha? Tudo é montado de novo, menos a planilha combinada (que continua). Dias que já passaram não mudam.`
+          : `Apagar TODAS as folgas de ${periodoTexto}, inclusive a planilha combinada, e gerar do zero? Dias que já passaram não mudam.`;
     if (!confirm(pergunta)) return;
     setOcupado(true);
     setMensagem(null);
     try {
       // Folgas de dias que já passaram ficam sempre; as combinadas (planilha) entram sempre.
       const passadas = new Set([...folgas].filter((k) => k.split("|")[1] < desde));
-      const combinadas = folgasCombinadasNoPeriodo(funcionarios, periodo, desde);
+      // No "Apagar tudo e gerar do zero", a planilha combinada também sai.
+      const combinadas = modo === "zero" ? new Set<string>() : folgasCombinadasNoPeriodo(funcionarios, periodo, desde);
       // Completar: folga de terça a sábado na semana de um domingo combinado que ainda não estava marcado sai
       // (o domingo vira a folga da semana).
       const remover: string[] = [];
@@ -151,7 +158,11 @@ export default function FolgasDoMes() {
         ? await salvarFolgasCompletadas(funcionarios, folgas, periodo.dias, novas, remover)
         : await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas, passadas, desde);
       setFolgas(salvas);
-      const feito = completar ? `${novas.length} folga(s) acrescentada(s)` : "Folgas geradas";
+      const feito = completar
+        ? `${novas.length} folga(s) acrescentada(s)`
+        : modo === "refazer"
+          ? "Mês refeito (planilha combinada mantida)"
+          : "Folgas geradas do zero";
       setMensagem(
         av.length
           ? `${feito}, com ${av.length} ponto(s) para revisar: ${av.join(" ")}`
@@ -199,23 +210,38 @@ export default function FolgasDoMes() {
             ▶
           </button>
         </div>
+        <button className="botao w-full" onClick={() => gerar("completar")} disabled={ocupado || carregando || !funcionarios.length}>
+          {ocupado ? "Salvando..." : "Completar folgas"}
+        </button>
         <div className="grid gap-2 sm:grid-cols-2">
-          <button className="botao" onClick={() => gerar(true)} disabled={ocupado || carregando || !funcionarios.length}>
-            {ocupado ? "Salvando..." : "Completar folgas"}
+          <button
+            className="botao-secundario"
+            onClick={() => gerar("refazer")}
+            disabled={ocupado || carregando || !funcionarios.length}
+          >
+            Refazer o mês (mantém a planilha)
           </button>
           <button
             className="botao-secundario"
-            onClick={() => gerar(false)}
+            style={{ borderColor: "#fca5a5", color: "#991b1b" }}
+            onClick={() => gerar("zero")}
             disabled={ocupado || carregando || !funcionarios.length}
           >
-            Gerar do zero
+            Apagar tudo e gerar do zero
           </button>
         </div>
-        <p className="text-xs text-neutral-600">
-          <b>Completar</b> mantém o que já está marcado (como domingos combinados) e preenche o resto. <b>Gerar do zero</b>{" "}
-          apaga as folgas de hoje em diante e monta de novo. Os dois valem para Bar, Salão e Cozinha, e nunca mudam dias
-          que já passaram.
-        </p>
+        <ul className="space-y-1 text-xs text-neutral-600">
+          <li>
+            <b>Completar</b>: mantém o que já está marcado e só preenche o que falta.
+          </li>
+          <li>
+            <b>Refazer o mês</b>: monta tudo de novo, mas mantém as folgas combinadas da planilha (ex.: domingos do evento).
+          </li>
+          <li>
+            <b>Apagar tudo</b>: apaga todas as folgas, inclusive a planilha, e gera do zero.
+          </li>
+          <li>Os três valem para Bar, Salão e Cozinha e nunca mudam dias que já passaram.</li>
+        </ul>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
