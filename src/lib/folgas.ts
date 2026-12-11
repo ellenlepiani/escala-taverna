@@ -69,8 +69,20 @@ export function custoDaFolga(iso: string): number {
   return feriadoEm(iso) ? Math.max(custo, regrasDeFolga.custoFeriado) : custo;
 }
 
+/** Fechamento de fim de ano nesta data (ex.: "Natal") ou null. */
+export function fechamentoEm(iso: string): string | null {
+  const md = iso.slice(5);
+  return regrasDeFolga.fechamentoAnual.datas.includes(md) ? (regrasDeFolga.fechamentoAnual.nomes[md] ?? "Fechado") : null;
+}
+
+/** Casa fechada: segunda (folga fixa de todos) ou fechamento de fim de ano. */
 export function eDiaFechado(iso: string) {
-  return diaSemana(iso) === regrasDeFolga.diaFechado;
+  return diaSemana(iso) === regrasDeFolga.diaFechado || fechamentoEm(iso) !== null;
+}
+
+/** Semana (segunda) com fechamento de fim de ano de terça a domingo: ele é a folga da semana. */
+export function semanaComFechamento(segunda: string): boolean {
+  return [1, 2, 3, 4, 5, 6].some((k) => fechamentoEm(somarDias(segunda, k)) !== null);
 }
 
 // ---------------------------------------------------------------------------
@@ -132,6 +144,7 @@ export type SituacaoDoDomingo = "folga" | "trabalho" | "descanso" | "desconhecid
  */
 export function situacaoDoDomingo(f: Funcionario, domingo: string, temFolga: boolean): SituacaoDoDomingo {
   if (domingo < regrasDeFolga.domingos.historicoDesde) return "desconhecido";
+  if (fechamentoEm(domingo)) return "folga"; // casa fechada: todos descansam no domingo
   if (afastadoEm(f, domingo)) return "descanso";
   return temFolga ? "folga" : "trabalho";
 }
@@ -333,7 +346,7 @@ export function gerarFolgas(
   const situacao = (p: Funcionario, d: string) => situacaoDoDomingo(p, d, folgaEm(p, d));
   const dmCurto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   for (const [i, d] of domingos.entries()) {
-    if (d < regraDom.valemAPartirDe || d < aPartirDe) continue;
+    if (d < regraDom.valemAPartirDe || d < aPartirDe || fechamentoEm(d)) continue;
     const seg = periodo.semanas[i];
     const anterior = somarDias(d, -7);
     const obrigados: Funcionario[] = [];
@@ -361,6 +374,8 @@ export function gerarFolgas(
         avisos.push(`${p.nome}: a folga no domingo ${dmCurto(d)} é obrigatória pela lei, mesmo batendo com uma regra da casa.`);
       marcar(p, d, seg);
     }
+    // Semana com fechamento de fim de ano: o dia fechado já é a folga; no domingo, só quem a lei obriga.
+    if (semanaComFechamento(seg)) continue;
     // Antecipa a folga de quem bateria com outra pessoa do mesmo grupo no próximo domingo
     // (ex.: dois chapas obrigados no mesmo domingo): um deles folga já, se não bater com ninguém hoje.
     const obrigadosNoProximo = new Set([
@@ -409,11 +424,12 @@ export function gerarFolgas(
     for (const p of ordem) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige folga
       if (folgasDaPessoaNaSemana.has(`${p.id}|${segunda}`)) continue;
+      if (semanaComFechamento(segunda)) continue; // o fechamento de fim de ano é a folga da semana
       let melhorData = "";
       let melhorCusto = Infinity;
       for (let k = 1; k <= 6; k++) {
         const data = somarDias(segunda, k);
-        if (data < aPartirDe) continue; // dia que já passou
+        if (data < aPartirDe || eDiaFechado(data)) continue; // dia que já passou ou casa fechada
         const ds = diaSemana(data);
         // Mulheres: o domingo segue o "domingo sim, domingo não" (passo 1), nunca entra aqui.
         if (ds === 0 && p.sexo === "Mulher") continue;
@@ -489,7 +505,23 @@ export function conferirFolgas(
     // 2 folgas por semana (segunda + 1)
     for (const segunda of periodo.semanas) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige a 2ª folga
-      const datas = [1, 2, 3, 4, 5, 6].map((k) => somarDias(segunda, k)).filter((d) => tem(p.id, d));
+      if (semanaComFechamento(segunda)) {
+        // O fechamento de fim de ano já é a folga da semana: folga de terça a sábado sobra.
+        const sobrando = [1, 2, 3, 4, 5]
+          .map((k) => somarDias(segunda, k))
+          .filter((d) => tem(p.id, d) && !eDiaFechado(d));
+        if (sobrando.length)
+          avisos.push({
+            nivel: "atencao",
+            mensagem: `${p.nome} tem folga em ${sobrando.map(dm).join(", ")}, mas nesta semana a folga já é o fechamento de fim de ano.`,
+            celulas: sobrando.map((d) => `${p.id}|${d}`),
+            setores: [p.setor ?? ""],
+          });
+        continue;
+      }
+      const datas = [1, 2, 3, 4, 5, 6]
+        .map((k) => somarDias(segunda, k))
+        .filter((d) => tem(p.id, d) && !eDiaFechado(d));
       if (datas.length !== 1) {
         avisos.push({
           nivel: "erro",
@@ -567,7 +599,7 @@ export function conferirFolgas(
 
   for (const data of periodo.dias) {
     const ds = diaSemana(data);
-    if (ds === regrasDeFolga.diaFechado) continue;
+    if (eDiaFechado(data)) continue;
     // Mesmo dia
     for (const g of regras.mesmoDia) {
       const ids = [...g.ids].filter((id) => tem(id, data));

@@ -5,7 +5,7 @@ import { extras as regraExtras, noSetor, SETORES, type Setor } from "@/config/re
 import { coresPorPessoa } from "@/lib/cores";
 import { carregarFolgas, carregarFuncionarios } from "@/lib/dadosFolgas";
 import { DIAS_SEMANA_CURTO, diaMes, hojeISO, paraData, somarDias } from "@/lib/datas";
-import { MESES, mesDaData, periodoDoMes, semanaDe } from "@/lib/folgas";
+import { eDiaFechado, fechamentoEm, MESES, mesDaData, periodoDoMes, semanaDe } from "@/lib/folgas";
 import {
   montarMapaDoDia,
   posicoesDoSetor,
@@ -151,6 +151,9 @@ export default function MapaDePosicoes() {
                 <th key={d} className={`min-w-[104px] p-2 text-center ${paraData(d).getDay() === 0 ? "bg-amber-50" : ""}`}>
                   <span className="block">{DIAS_SEMANA_CURTO[paraData(d).getDay()]}</span>
                   <span className="block font-normal text-neutral-600">{diaMes(d)}</span>
+                  {eDiaFechado(d) && (
+                    <span className="block text-xs font-bold text-neutral-600">Fechado{fechamentoEm(d) ? ` (${fechamentoEm(d)})` : ""}</span>
+                  )}
                 </th>
               ))}
             </tr>

@@ -47,6 +47,19 @@ export const regrasDeFolga = {
   // Segunda: casa fechada, folga fixa de todos. Fora ela, 1 folga por semana (escala 5x2).
   diaFechado: 1,
 
+  // Fechamento de fim de ano (todo ano): a casa não abre nestes dias ("MM-DD").
+  // Na semana em que caem, o dia fechado é a folga da semana (não há outra folga de terça
+  // a sábado). A folga de domingo continua seguindo a regra dos domingos.
+  fechamentoAnual: {
+    datas: ["12-24", "12-25", "12-31", "01-01"],
+    nomes: {
+      "12-24": "Véspera de Natal",
+      "12-25": "Natal",
+      "12-31": "Véspera de Ano Novo",
+      "01-01": "Ano Novo",
+    } as Record<string, string>,
+  },
+
   // Custo de folgar em cada dia: quanto menor, mais indicado (menos movimento).
   // Ordem da casa: quarta, terça, quinta, feriado, sexta, domingo e, por último, sábado.
   custoDoDia: { 3: 0, 2: 1, 4: 2, 5: 4, 0: 5, 6: 6 } as Record<number, number>,

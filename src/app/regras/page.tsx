@@ -116,6 +116,14 @@ export default function Regras() {
             Escala <b>5x2</b>: cada pessoa tem <b>2 folgas por semana</b>, a segunda e mais uma.
           </li>
           <li>
+            <b>Fechamento de fim de ano</b> (todo ano):{" "}
+            {regrasDeFolga.fechamentoAnual.datas
+              .map((md) => `${md.slice(3)}/${md.slice(0, 2)} (${regrasDeFolga.fechamentoAnual.nomes[md]})`)
+              .join(", ")}
+            . A casa não abre; na semana em que caem, o dia fechado é a folga da semana. A folga de domingo continua seguindo a
+            regra dos domingos.
+          </li>
+          <li>
             O mês da escala é formado pelas semanas inteiras (segunda a domingo) que terminam no mês. Assim toda semana tem
             as 2 folgas completas.
           </li>

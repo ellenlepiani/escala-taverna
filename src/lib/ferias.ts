@@ -13,6 +13,7 @@
 import { feriadoEm } from "@/config/feriados";
 import { naEscalaDeRevezamento } from "@/config/restaurante";
 import { hojeISO, paraData, paraISO, somarDias } from "@/lib/datas";
+import { fechamentoEm } from "@/lib/folgas";
 import type { Afastamento, Funcionario } from "@/lib/tipos";
 
 export type ParteDeFerias = {
@@ -80,8 +81,8 @@ function folgasFixas(f: Funcionario): number[] {
 export function avisoInicioDeFerias(f: Funcionario, inicio: string): string | null {
   for (const k of [1, 2]) {
     const d = somarDias(inicio, k);
-    const feriado = feriadoEm(d);
-    if (feriado) return `Férias começando em ${dataBr(inicio)}: fica a menos de 2 dias do feriado (${feriado}, ${dataBr(d)}).`;
+    const feriado = feriadoEm(d) ?? fechamentoEm(d);
+    if (feriado) return `Férias começando em ${dataBr(inicio)}: fica a menos de 2 dias do feriado ou fechamento (${feriado}, ${dataBr(d)}).`;
     if (folgasFixas(f).includes(paraData(d).getDay()))
       return `Férias começando em ${dataBr(inicio)}: fica a menos de 2 dias da folga semanal (${dataBr(d)}). Pela lei, não podem começar nos 2 dias antes de uma folga.`;
   }

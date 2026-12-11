@@ -19,6 +19,7 @@ import {
   afastamentoEm,
   conferirFolgas,
   emFeriasOuLicenca,
+  fechamentoEm,
   eDiaFechado,
   gerarFolgas,
   MESES,
@@ -249,7 +250,8 @@ export default function FolgasDoMes() {
       <p className="text-sm text-neutral-600">
         Toque num dia para <b>mudar a folga da semana</b> para ele. Toque numa folga para retirá-la. Toque no nome para
         cadastrar férias, licença ou ausência. Arraste a tabela para o lado para ver o mês inteiro. <b>FER</b> = feriado
-        (todos trabalham e recebem em dobro). <b>Dobr.</b> = folgas coladas na segunda (domingo ou terça).
+        (todos trabalham e recebem em dobro). <b>FECH</b> = casa fechada no fim de ano (é a folga da semana).{" "}
+        <b>Dobr.</b> = folgas coladas na segunda (domingo ou terça).
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_200px]">
@@ -260,15 +262,17 @@ export default function FolgasDoMes() {
                 <th className="sticky left-0 z-[1] min-w-[150px] bg-white p-2 text-left">{setor}</th>
                 {periodo.dias.map((d) => {
                   const ds = paraData(d).getDay();
-                  const feriado = feriadoEm(d);
+                  const fechamento = fechamentoEm(d);
+                  const feriado = fechamento ? null : feriadoEm(d);
                   return (
                     <th
                       key={d}
-                      title={feriado ?? undefined}
-                      className={`p-1 text-center text-xs ${ds === 1 ? "w-6 bg-neutral-200 text-neutral-500" : "min-w-[40px]"} ${ds === 0 ? "bg-amber-50" : ""} ${feriado && ds !== 1 ? "bg-violet-100 text-violet-900" : ""}`}
+                      title={fechamento ?? feriado ?? undefined}
+                      className={`p-1 text-center text-xs ${ds === 1 ? "w-6 bg-neutral-200 text-neutral-500" : "min-w-[40px]"} ${ds === 0 ? "bg-amber-50" : ""} ${feriado && ds !== 1 ? "bg-violet-100 text-violet-900" : ""} ${fechamento && ds !== 1 ? "bg-neutral-300 text-neutral-700" : ""}`}
                     >
                       <span className="block">{DIAS_SEMANA_CURTO[ds].slice(0, ds === 1 ? 1 : 3)}</span>
                       <span className="block font-normal">{d.slice(8)}</span>
+                      {fechamento && ds !== 1 && <span className="block text-[10px] font-bold">FECH</span>}
                       {feriado && <span className="block text-[10px] font-bold">FER</span>}
                     </th>
                   );
@@ -298,6 +302,12 @@ export default function FolgasDoMes() {
                     {periodo.dias.map((d) => {
                       const ds = paraData(d).getDay();
                       if (ds === 1) return <td key={d} className="bg-neutral-200" />;
+                      if (eDiaFechado(d))
+                        return (
+                          <td key={d} className="bg-neutral-300 p-0.5 text-center text-[10px] font-bold text-neutral-600" title={fechamentoEm(d) ?? undefined}>
+                            FECH
+                          </td>
+                        );
                       const fora = afastamentoEm(f, d);
                       if (fora) {
                         const corFora = COR_AFASTAMENTO[fora.tipo];
