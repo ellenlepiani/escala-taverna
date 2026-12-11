@@ -114,12 +114,19 @@ export async function salvarFolgasCompletadas(
   atuais: Set<string>,
   dias: string[],
   novas: NovaFolga[],
+  remover: string[] = [], // chaves `${funcionario_id}|${data}` que saem
 ): Promise<Set<string>> {
+  for (const k of remover) {
+    const [funcionario_id, data] = k.split("|");
+    const { error } = await supabase().from("folgas").delete().eq("funcionario_id", funcionario_id).eq("data", data);
+    if (error) throw new Error(`Não foi possível ajustar as folgas: ${error.message}`);
+  }
   if (novas.length) {
     const { error } = await supabase().from("folgas").insert(novas);
     if (error) throw new Error(`Não foi possível salvar as folgas: ${error.message}`);
   }
   const conjunto = new Set(atuais);
+  for (const k of remover) conjunto.delete(k);
   for (const f of novas) conjunto.add(chave(f.funcionario_id, f.data));
   await sincronizarEscalas(funcionarios, conjunto, dias);
   return conjunto;

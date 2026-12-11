@@ -2,7 +2,14 @@
 // As regras vêm de src/config/restaurante.ts.
 
 import { feriadoEm } from "@/config/feriados";
-import { cozinha, naEscalaDeRevezamento, posicoes, regrasDeFolga, type Setor } from "@/config/restaurante";
+import {
+  cozinha,
+  folgasCombinadas,
+  naEscalaDeRevezamento,
+  posicoes,
+  regrasDeFolga,
+  type Setor,
+} from "@/config/restaurante";
 
 import { paraData, somarDias } from "@/lib/datas";
 import type { Afastamento, Funcionario } from "@/lib/tipos";
@@ -78,6 +85,24 @@ export function fechamentoEm(iso: string): string | null {
 /** Casa fechada: segunda (folga fixa de todos) ou fechamento de fim de ano. */
 export function eDiaFechado(iso: string) {
   return diaSemana(iso) === regrasDeFolga.diaFechado || fechamentoEm(iso) !== null;
+}
+
+/** A semana exige a 2ª folga? (escala 5x2 obrigatória a partir de 16/12/2026) */
+export function semanaExige5x2(segunda: string): boolean {
+  return somarDias(segunda, 6) >= regrasDeFolga.escala5x2APartirDe;
+}
+
+/** Folgas combinadas (planilha) que caem no período, a partir de uma data. */
+export function folgasCombinadasNoPeriodo(funcionarios: Funcionario[], periodo: Periodo, aPartirDe = ""): Set<string> {
+  const chaves = new Set<string>();
+  for (const [data, nomes] of Object.entries(folgasCombinadas)) {
+    if (data < periodo.inicio || data > periodo.fim || data < aPartirDe) continue;
+    for (const n of nomes) {
+      const p = funcionarios.find((f) => f.ativo && mesmoNome(f.nome, n));
+      if (p) chaves.add(`${p.id}|${data}`);
+    }
+  }
+  return chaves;
 }
 
 /** Semana (segunda) com fechamento de fim de ano de terça a domingo: ele é a folga da semana. */
@@ -423,6 +448,7 @@ export function gerarFolgas(
   for (const [indiceSemana, segunda] of periodo.semanas.entries()) {
     for (const p of ordem) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige folga
+      if (!semanaExige5x2(segunda)) continue; // antes de 16/12/2026 a 6x1 ainda era permitida
       if (folgasDaPessoaNaSemana.has(`${p.id}|${segunda}`)) continue;
       if (semanaComFechamento(segunda)) continue; // o fechamento de fim de ano é a folga da semana
       let melhorData = "";
@@ -505,6 +531,7 @@ export function conferirFolgas(
     // 2 folgas por semana (segunda + 1)
     for (const segunda of periodo.semanas) {
       if (!semanaLivre(p, segunda)) continue; // semana com férias/licença não exige a 2ª folga
+      if (!semanaExige5x2(segunda)) continue; // antes de 16/12/2026 a 6x1 ainda era permitida
       if (semanaComFechamento(segunda)) {
         // O fechamento de fim de ano já é a folga da semana: folga de terça a sábado sobra.
         const sobrando = [1, 2, 3, 4, 5]
@@ -710,6 +737,7 @@ export function nomesDasRegrasSemCadastro(funcionarios: Funcionario[]): string[]
     ...regrasDeFolga.naoFolgamNoMesmoDomingo.flatMap((g) => g.nomes ?? []),
     ...regrasDeFolga.limiteNoMesmoDia.flatMap((g) => g.nomes ?? []),
     ...regrasDeFolga.diasPreferidos.map((r) => r.nome),
+    ...Object.values(folgasCombinadas).flat(),
     ...regrasDeFolga.diasProibidos.map((r) => r.nome),
     ...regrasDeFolga.diasEvitar.flatMap((r) => r.nomes),
     ...regrasDeFolga.excecoes.flatMap((e) => e.nomes),

@@ -47,6 +47,10 @@ export const regrasDeFolga = {
   // Segunda: casa fechada, folga fixa de todos. Fora ela, 1 folga por semana (escala 5x2).
   diaFechado: 1,
 
+  // A escala 5x2 (2ª folga na semana) é obrigatória a partir desta data (EC 141/2026).
+  // Antes dela, a semana pode ter só a segunda (6x1 ainda era permitida).
+  escala5x2APartirDe: "2026-12-16",
+
   // Fechamento de fim de ano (todo ano): a casa não abre nestes dias ("MM-DD").
   // Na semana em que caem, o dia fechado é a folga da semana (não há outra folga de terça
   // a sábado). A folga de domingo continua seguindo a regra dos domingos.
@@ -348,4 +352,33 @@ export const extras = {
   // Na cozinha, a família de cada posição para contratar.
   familiaCozinha: { Pia: "Auxiliar de cozinha", Apoio: "Auxiliar de cozinha" } as Record<string, string>,
   familiaCozinhaPadrao: "Cozinheiro",
+};
+
+// ---------------------------------------------------------------------------
+// Folgas combinadas (planilha da casa). Sempre entram na escala, inclusive no
+// "Gerar do zero": o gerador monta o resto em volta delas.
+// ---------------------------------------------------------------------------
+export const folgasCombinadas: Record<string, string[]> = {
+  // Planilha de domingos de dezembro/2026 (evento)
+  "2026-12-06": [
+    "Bianca Santos", "Kawanny Batista", "Carlos Sandes",
+    "Beatriz dos Santos", "Juliana de Sousa", "Felipe Ramos",
+  ],
+  "2026-12-13": [
+    "Anderson Martins", "Bruna Melo",
+    "Ana Claudia", "Roselia Araujo", "Allan Castro", "Camilla Tavares", "Victor Alexandre",
+    "Douglas David", "Kaique Medina",
+    "André Cristovam", "Fabíola Alves",
+  ],
+  "2026-12-20": [
+    "Bianca Santos", "Kawanny Batista", "Hernane Sobrinho", "Marcelo Trevenzoli",
+    "Beatriz dos Santos", "Juliana de Sousa", "Douglas Martins",
+    "Leonardo Alves", "Marcelo Silva",
+  ],
+  "2026-12-27": [
+    "Bruna Melo", "Daniel Félix", "Guilherme Aguiar",
+    "Ana Claudia", "Roselia Araujo", "Alex Alves", "Bruno Chiarini", "Camilla Tavares",
+    "Carlos Eduardo", "Jhonatan Costa", "Pedro Melo",
+    "Fabíola Alves", "Geovane",
+  ],
 };

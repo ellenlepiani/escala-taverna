@@ -27,6 +27,8 @@ import {
   mudarMes,
   nomesDasRegrasSemCadastro,
   periodoDoMes,
+  semanaDe,
+  folgasCombinadasNoPeriodo,
   trabalhaNoPeriodo,
 } from "@/lib/folgas";
 import { resumoDeExtras } from "@/lib/mapa";
@@ -114,17 +116,39 @@ export default function FolgasDoMes() {
     const periodoTexto = `${diaMes(desde)} a ${diaMes(periodo.fim)}`;
     const pergunta = completar
       ? `Completar as folgas de ${periodoTexto}? As folgas já marcadas ficam como estão; o sistema só preenche o que falta.`
-      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? As folgas desses dias, inclusive domingos combinados, serão apagadas. Dias que já passaram não mudam.`;
+      : `Montar do zero as folgas de ${periodoTexto} para Bar, Salão e Cozinha? As folgas desses dias serão refeitas. Dias que já passaram não mudam, e as folgas combinadas da planilha continuam.`;
     if (!confirm(pergunta)) return;
     setOcupado(true);
     setMensagem(null);
     try {
-      // Folgas de dias que já passaram ficam sempre.
+      // Folgas de dias que já passaram ficam sempre; as combinadas (planilha) entram sempre.
       const passadas = new Set([...folgas].filter((k) => k.split("|")[1] < desde));
-      const base = completar ? folgas : passadas;
-      const { folgas: novas, avisos: av } = gerarFolgas(funcionarios, periodo, base, desde);
+      const combinadas = folgasCombinadasNoPeriodo(funcionarios, periodo, desde);
+      // Completar: folga de terça a sábado na semana de um domingo combinado que ainda não estava marcado sai
+      // (o domingo vira a folga da semana).
+      const remover: string[] = [];
+      if (completar) {
+        for (const k of combinadas) {
+          if (folgas.has(k)) continue;
+          const [id, domingo] = k.split("|");
+          for (let n = 1; n <= 5; n++) {
+            const d = somarDias(semanaDe(domingo), n);
+            if (d >= desde && folgas.has(`${id}|${d}`) && !combinadas.has(`${id}|${d}`)) remover.push(`${id}|${d}`);
+          }
+        }
+      }
+      const atuais = new Set([...folgas].filter((k) => !remover.includes(k)));
+      const base = new Set([...(completar ? atuais : passadas), ...combinadas]);
+      const { folgas: geradas, avisos: av } = gerarFolgas(funcionarios, periodo, base, desde);
+      const jaNoBanco = completar ? atuais : passadas;
+      const novas = [
+        ...[...combinadas]
+          .filter((k) => !jaNoBanco.has(k))
+          .map((k) => ({ funcionario_id: k.split("|")[0], data: k.split("|")[1] })),
+        ...geradas,
+      ];
       const salvas = completar
-        ? await salvarFolgasCompletadas(funcionarios, folgas, periodo.dias, novas)
+        ? await salvarFolgasCompletadas(funcionarios, folgas, periodo.dias, novas, remover)
         : await salvarFolgasGeradas(funcionarios, periodo.inicio, periodo.fim, periodo.dias, novas, passadas, desde);
       setFolgas(salvas);
       const feito = completar ? `${novas.length} folga(s) acrescentada(s)` : "Folgas geradas";
